@@ -11,7 +11,8 @@ M.defaults = {
   auto_layout = false,
   -- Menu gợi ý từ (blink.cmp) trong ghi chú. Mặc định tắt vì nó chiếm phím Enter
   completion = false,
-  layout = { cue_width = 32, summary_height = 8 },
+  -- hide_info: tự ẩn title, date, tags... khi mở layout
+  layout = { cue_width = 32, summary_height = 8, hide_info = true },
   -- Đặt keys = false để tắt hết, hoặc đặt từng phím = false
   keys = {
     new = "<leader>kn",
@@ -19,6 +20,7 @@ M.defaults = {
     edit = "<leader>ke",
     summary = "<leader>ks",
     toggle = "<leader>kk",
+    info = "<leader>ki",
     find = "<leader>kf",
     grep = "<leader>kg",
     review = "<leader>kr",

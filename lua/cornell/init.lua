@@ -6,6 +6,7 @@ local actions = {
   edit = { "Sửa cue", function(arg) require("cornell.note").edit_cue(arg) end },
   summary = { "Tới Summary", function() require("cornell.note").summary() end },
   toggle = { "Bật/tắt layout", function() require("cornell.layout").toggle() end },
+  info = { "Hiện/ẩn thông tin đầu file", function() require("cornell.layout").toggle_info() end },
   find = { "Tìm ghi chú", function() require("cornell.picker").find() end },
   grep = { "Tìm nội dung", function() require("cornell.picker").grep() end },
   review = { "Ôn tập", function() require("cornell.review").start() end },

@@ -5,7 +5,8 @@ local util = require("cornell.util")
 local M = {}
 
 local ns = vim.api.nvim_create_namespace("cornell_layout")
-local hide_ns = vim.api.nvim_create_namespace("cornell_hide_summary")
+local hide_ns = vim.api.nvim_create_namespace("cornell_hide")
+local back_ns = vim.api.nvim_create_namespace("cornell_back")
 ---@type table<integer, {main:integer, cues:integer, summary:integer?, buf:integer, cue_buf:integer, group:integer}>
 local states = {}
 
@@ -43,27 +44,48 @@ function M.focus_main()
   end
 end
 
---- Ẩn phần Summary trong cửa sổ Notes, vì đã có ô Summary bên dưới (cần Neovim 0.11)
-local function hide_summary(s, doc)
+--- Ẩn bớt trong cửa sổ Notes (cần Neovim 0.11): thông tin đầu file, và phần Summary
+--- vì đã có ô riêng bên dưới
+local function hide_parts(s, doc)
   local count = vim.api.nvim_buf_line_count(s.buf)
-  local mark = vim.api.nvim_buf_get_extmarks(s.buf, hide_ns, 0, -1, { details = true })[1]
-  if not (s.can_hide and valid(s.summary) and doc.summary and doc.summary_last == count) then
-    if mark then
-      vim.api.nvim_buf_clear_namespace(s.buf, hide_ns, 0, -1)
+  local cursor = vim.api.nvim_win_get_cursor(s.main)[1]
+  local ranges, move = {}, nil -- ranges: { dòng đầu, dòng cuối }, tính từ 0
+
+  if s.can_hide and not s.show_info and doc.frontmatter and doc.frontmatter < count then
+    local last = doc.frontmatter
+    -- Ẩn luôn các dòng trống ngay sau frontmatter
+    local after = vim.api.nvim_buf_get_lines(s.buf, last, count, false)
+    for i, line in ipairs(after) do
+      if line:match("%S") then
+        last = last + i - 1
+        break
+      end
     end
-    return
+    table.insert(ranges, { 0, last - 1 })
+    if cursor <= last then
+      move = last + 1
+    end
   end
+  if s.can_hide and valid(s.summary) and doc.summary and doc.summary > 1 and doc.summary_last == count then
+    table.insert(ranges, { doc.summary - 1, count - 1 })
+    if cursor >= doc.summary then
+      move = doc.summary - 1
+    end
+  end
+
+  local current = vim.tbl_map(function(mark)
+    return { mark[2], mark[4].end_row }
+  end, vim.api.nvim_buf_get_extmarks(s.buf, hide_ns, 0, -1, { details = true }))
   -- Chỉ đặt lại khi vị trí đổi, để không gây vẽ lại liên tục
-  if not mark or mark[2] ~= doc.summary - 1 or mark[4].end_row ~= count - 1 then
+  if not vim.deep_equal(current, ranges) then
     vim.api.nvim_buf_clear_namespace(s.buf, hide_ns, 0, -1)
-    vim.api.nvim_buf_set_extmark(s.buf, hide_ns, doc.summary - 1, 0, {
-      end_row = count - 1,
-      conceal_lines = "",
-    })
+    for _, range in ipairs(ranges) do
+      vim.api.nvim_buf_set_extmark(s.buf, hide_ns, range[1], 0, { end_row = range[2], conceal_lines = "" })
+    end
   end
-  -- Không để con trỏ đi vào phần đang ẩn
-  if vim.api.nvim_win_get_cursor(s.main)[1] >= doc.summary and doc.summary > 1 then
-    vim.api.nvim_win_set_cursor(s.main, { doc.summary - 1, 0 })
+  -- Không để con trỏ đứng trong phần đang ẩn
+  if move then
+    vim.api.nvim_win_set_cursor(s.main, { move, 0 })
   end
 end
 
@@ -116,7 +138,7 @@ local function render(s)
     return
   end
   local doc = parser.buf(s.buf)
-  hide_summary(s, doc)
+  hide_parts(s, doc)
   local info = vim.fn.getwininfo(s.cues)[1]
   local top_row = info.winrow + info.winbar -- hàng màn hình của dòng đầu cột Cues
   local topline = vim.api.nvim_win_call(s.main, function()
@@ -208,6 +230,7 @@ function M.close(tab)
   pcall(vim.api.nvim_del_augroup_by_id, s.group)
   if vim.api.nvim_buf_is_valid(s.buf) then
     vim.api.nvim_buf_clear_namespace(s.buf, hide_ns, 0, -1)
+    vim.api.nvim_buf_clear_namespace(s.buf, back_ns, 0, -1)
   end
   if s.own_conceal and valid(s.main) then
     vim.api.nvim_set_option_value("conceallevel", s.own_conceal, { win = s.main, scope = "local" })
@@ -294,7 +317,7 @@ function M.open()
   local opts = config.options.layout
   local main = vim.api.nvim_get_current_win()
   local tab = vim.api.nvim_get_current_tabpage()
-  local s = { main = main, buf = buf, tab = tab }
+  local s = { main = main, buf = buf, tab = tab, show_info = not config.options.layout.hide_info }
 
   local doc = parser.buf(buf)
   if doc.summary then
@@ -425,6 +448,36 @@ function M.open()
     end)
   end)
 
+  vim.cmd.redraw()
+  render(s)
+end
+
+--- Hiện/ẩn thông tin đầu file (title, date, tags...) khi layout đang mở
+function M.toggle_info()
+  local s = state()
+  if not s then
+    return util.warn("Phím này chỉ dùng khi đang bật layout")
+  end
+  if not s.can_hide then
+    return util.warn("Cần Neovim 0.11 trở lên để ẩn thông tin đầu file")
+  end
+  if not parser.buf(s.buf).frontmatter then
+    return util.info("Ghi chú này không có thông tin đầu file")
+  end
+  s.show_info = not s.show_info
+  vim.api.nvim_set_current_win(s.main)
+  if s.show_info then
+    -- Nhớ chỗ đang đứng để quay lại khi ẩn đi
+    s.back = vim.api.nvim_buf_set_extmark(s.buf, back_ns, vim.api.nvim_win_get_cursor(s.main)[1] - 1, 0, { id = s.back })
+    render(s)
+    vim.api.nvim_win_set_cursor(s.main, { 1, 0 })
+  else
+    local mark = s.back and vim.api.nvim_buf_get_extmark_by_id(s.buf, back_ns, s.back, {}) or {}
+    -- Chỉ quay lại khi con trỏ còn ở phần sắp ẩn
+    if mark[1] and vim.api.nvim_win_get_cursor(s.main)[1] <= parser.buf(s.buf).frontmatter then
+      vim.api.nvim_win_set_cursor(s.main, { mark[1] + 1, 0 })
+    end
+  end
   vim.cmd.redraw()
   render(s)
 end
