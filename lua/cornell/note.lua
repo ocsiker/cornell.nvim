@@ -10,7 +10,9 @@ end
 
 --- Bảo đảm đang đứng ở buffer ghi chú, trả về buffer và nội dung đã phân tích
 function M.current()
-  require("cornell.layout").focus_main()
+  local layout = require("cornell.layout")
+  layout.focus_main()
+  layout.focus_note()
   local buf = vim.api.nvim_get_current_buf()
   if not parser.is_note(buf) then
     util.warn(("Đây không phải ghi chú Cornell (cần heading '## %s')"):format(config.options.sections.notes))
@@ -107,17 +109,23 @@ end
 
 --- Tạo cue mới. Đoạn chưa có cue: đặt ngay phía trên đoạn đó.
 --- Dòng trống hoặc đoạn đã có cue: mở một mục mới và vào chế độ gõ.
+--- Ngoài phần Notes (frontmatter, Summary...): thêm mục mới vào cuối Notes.
 function M.cue(text)
+  local from_summary = vim.api.nvim_get_current_win() == require("cornell.layout").summary_win()
   local buf, doc = M.current()
   if not buf then
     return
   end
+  if require("cornell.review").active(buf) then
+    return util.warn("Đang ôn tập, bấm q để kết thúc rồi mới tạo cue")
+  end
   local win, row = vim.api.nvim_get_current_win(), vim.api.nvim_win_get_cursor(0)[1]
-  if row < doc.notes or row > doc.notes_last then
-    return util.warn("Hãy đặt con trỏ trong phần " .. config.options.sections.notes)
+  local outside = from_summary or row < doc.notes or row > doc.notes_last
+  if outside then
+    row = doc.notes_last
   end
   local lines = get(buf, 0, -1)
-  local blank = row == doc.notes or (lines[row]:match("^%s*$") and not doc.fence[row])
+  local blank = outside or row == doc.notes or (lines[row]:match("^%s*$") and not doc.fence[row])
   local top, has_cue = M.target(lines, doc, row)
 
   ask("Cue mới: ", nil, text, function(input)
@@ -161,6 +169,9 @@ function M.edit_cue(text)
   local buf, doc = M.current()
   if not buf then
     return
+  end
+  if require("cornell.review").active(buf) then
+    return util.warn("Đang ôn tập, bấm q để kết thúc rồi mới sửa cue")
   end
   local cue = parser.cue_at(doc, vim.api.nvim_win_get_cursor(0)[1])
   if not cue then

@@ -41,7 +41,7 @@ thay dòng tên repo bằng `dir = "~/đường/dẫn/cornell.nvim"`.
 | Phím | Lệnh | Việc |
 |---|---|---|
 | `<leader>kn` | `:Cornell new [tiêu đề]` | Tạo ghi chú |
-| `<leader>kc` | `:Cornell cue [nội dung]` | Tạo cue mới: đặt trên đoạn chưa có cue; ở dòng trống hoặc đoạn đã có cue thì mở mục mới |
+| `<leader>kc` | `:Cornell cue [nội dung]` | Tạo cue mới: đặt trên đoạn chưa có cue; ở dòng trống hoặc đoạn đã có cue thì mở mục mới; ngoài phần Notes thì thêm vào cuối Notes |
 | `<leader>ke` | `:Cornell edit [nội dung]` | Sửa cue của phần đang đứng |
 | `<leader>ks` | `:Cornell summary` | Tới Summary |
 | `<leader>kk` | `:Cornell toggle` | Bật/tắt layout Cornell |

@@ -10,7 +10,7 @@ end, {
   desc = "Ghi chú Cornell",
   complete = function(lead, line)
     -- Chỉ gợi ý cho tham số đầu tiên
-    if line:match("^%s*%S*Cornell%s+%S+%s") then
+    if line:match("^.-Cornell%s+%S+%s") then
       return {}
     end
     return vim.tbl_filter(function(name)

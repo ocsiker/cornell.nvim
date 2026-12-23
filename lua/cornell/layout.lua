@@ -21,6 +21,14 @@ function M.is_open()
   return state() ~= nil
 end
 
+--- Đứng ở cửa sổ không phải ghi chú (cây thư mục, file code...) thì về cửa sổ Notes
+function M.focus_note()
+  local s = state()
+  if s and valid(s.main) and not parser.is_note(vim.api.nvim_get_current_buf()) then
+    vim.api.nvim_set_current_win(s.main)
+  end
+end
+
 function M.summary_win()
   local s = state()
   return s and valid(s.summary) and s.summary or nil
@@ -37,15 +45,22 @@ end
 
 --- Ẩn phần Summary trong cửa sổ Notes, vì đã có ô Summary bên dưới (cần Neovim 0.11)
 local function hide_summary(s, doc)
-  vim.api.nvim_buf_clear_namespace(s.buf, hide_ns, 0, -1)
   local count = vim.api.nvim_buf_line_count(s.buf)
+  local mark = vim.api.nvim_buf_get_extmarks(s.buf, hide_ns, 0, -1, { details = true })[1]
   if not (s.can_hide and valid(s.summary) and doc.summary and doc.summary_last == count) then
+    if mark then
+      vim.api.nvim_buf_clear_namespace(s.buf, hide_ns, 0, -1)
+    end
     return
   end
-  vim.api.nvim_buf_set_extmark(s.buf, hide_ns, doc.summary - 1, 0, {
-    end_row = count - 1,
-    conceal_lines = "",
-  })
+  -- Chỉ đặt lại khi vị trí đổi, để không gây vẽ lại liên tục
+  if not mark or mark[2] ~= doc.summary - 1 or mark[4].end_row ~= count - 1 then
+    vim.api.nvim_buf_clear_namespace(s.buf, hide_ns, 0, -1)
+    vim.api.nvim_buf_set_extmark(s.buf, hide_ns, doc.summary - 1, 0, {
+      end_row = count - 1,
+      conceal_lines = "",
+    })
+  end
   -- Không để con trỏ đi vào phần đang ẩn
   if vim.api.nvim_win_get_cursor(s.main)[1] >= doc.summary and doc.summary > 1 then
     vim.api.nvim_win_set_cursor(s.main, { doc.summary - 1, 0 })
@@ -146,6 +161,11 @@ local function render(s)
     lines[1] = "(chưa có cue)"
   end
   s.rows = rows
+  local drawn = { lines, marked }
+  if vim.deep_equal(s.drawn, drawn) then
+    return
+  end
+  s.drawn = drawn
 
   vim.bo[s.cue_buf].modifiable = true
   vim.api.nvim_buf_set_lines(s.cue_buf, 0, -1, false, lines)
@@ -158,6 +178,25 @@ local function render(s)
     vim.fn.winrestview({ topline = 1, lnum = marked[1] or 1, col = 0 })
   end)
 end
+
+-- Plugin khác (như render-markdown) có thể ẩn/hiện dòng bên Notes mà không phát sự kiện nào,
+-- nên kiểm tra lại vị trí sau mỗi lần Neovim vẽ cửa sổ Notes.
+vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace("cornell_watch"), {
+  on_win = function(_, win)
+    for _, s in pairs(states) do
+      if s.main == win and not s.pending then
+        s.pending = true
+        vim.schedule(function()
+          s.pending = false
+          if states[s.tab] == s and vim.api.nvim_get_current_tabpage() == s.tab then
+            render(s)
+          end
+        end)
+      end
+    end
+    return false
+  end,
+})
 
 function M.close(tab)
   tab = tab or vim.api.nvim_get_current_tabpage()
@@ -255,7 +294,7 @@ function M.open()
   local opts = config.options.layout
   local main = vim.api.nvim_get_current_win()
   local tab = vim.api.nvim_get_current_tabpage()
-  local s = { main = main, buf = buf }
+  local s = { main = main, buf = buf, tab = tab }
 
   local doc = parser.buf(buf)
   if doc.summary then
