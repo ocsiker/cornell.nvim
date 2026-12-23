@@ -1,0 +1,137 @@
+-- Chạy: nvim --clean --headless -u NONE -l tests/run.lua
+vim.opt.rtp:prepend(vim.fn.getcwd())
+vim.cmd("runtime plugin/cornell.lua")
+local dir = vim.fn.tempname()
+require("cornell").setup({ dir = dir })
+vim.o.swapfile = false
+vim.cmd("filetype on")
+vim.notify = function() end
+
+local parser, util, review = require("cornell.parser"), require("cornell.util"), require("cornell.review")
+local count, failed = 0, 0
+local function eq(name, got, want)
+  count = count + 1
+  if not vim.deep_equal(got, want) then
+    failed = failed + 1
+    print(("LỖI %s\n  nhận: %s\n  cần:  %s"):format(name, vim.inspect(got), vim.inspect(want)))
+  end
+end
+local function lines() return vim.api.nvim_buf_get_lines(0, 0, -1, false) end
+local function at(text)
+  for i, l in ipairs(lines()) do
+    if l == text then return i end
+  end
+end
+local function feed(keys)
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, false, true), "mx", false)
+end
+local function wait() vim.wait(30, function() return false end) end
+
+-- slug
+eq("slug", util.slug("Bộ nhớ SGA là gì? Đổi/Ý"), "bo-nho-sga-la-gi-doi-y")
+eq("slug NFD", util.slug("a\204\129b"), "ab")
+eq("slug rỗng", util.slug("???"), "note")
+
+-- tạo ghi chú, trùng tên không ghi đè
+vim.cmd('Cornell new Oracle "SGA" \\ PGA')
+vim.cmd.stopinsert()
+eq("title", parser.meta(lines()).title, 'Oracle "SGA" \\ PGA')
+local first = vim.api.nvim_buf_get_name(0)
+vim.cmd("write")
+vim.cmd('Cornell new Oracle "SGA" \\ PGA')
+vim.cmd("stopinsert")
+eq("trùng tên", vim.api.nvim_buf_get_name(0):match("%-2%.md$"), "-2.md")
+vim.cmd("bwipeout!")
+vim.cmd.edit(first)
+
+-- cue: heading trong khối code không phải cue
+vim.api.nvim_buf_set_lines(0, at("## Notes"), at("## Summary") - 1, false, {
+  "", "- a", "- b", "", "```sql", "### không phải cue", "", "select 1;", "```", "",
+})
+local function cue(row, text)
+  vim.api.nvim_win_set_cursor(0, { row, 0 })
+  require("cornell.note").cue(text)
+end
+cue(at("- b"), "Một")
+eq("cue trên đoạn", at("### Một") + 1, at("- a"))
+cue(at("select 1;"), "Hai")
+eq("cue trên khối code", at("### Hai") + 1, at("```sql"))
+cue(at("- b"), "Một sửa")
+eq("sửa cue", { at("### Một"), at("### Một sửa") ~= nil }, { nil, true })
+eq("danh sách cue", vim.tbl_map(function(c) return c.text end, parser.buf(0).cues), { "Một sửa", "Hai" })
+local before = lines()
+cue(1, "sai chỗ")
+cue(at("## Summary"), "sai chỗ")
+eq("không chèn ngoài Notes", lines(), before)
+
+-- layout
+local main = vim.api.nvim_get_current_win()
+vim.cmd("Cornell toggle")
+eq("3 cửa sổ", #vim.api.nvim_tabpage_list_wins(0), 3)
+eq("giữ focus", vim.api.nvim_get_current_win(), main)
+vim.cmd("wincmd h")
+eq("cột cue", lines(), { "▸ Một sửa", "▸ Hai" })
+vim.api.nvim_win_set_cursor(0, { 2, 0 })
+feed("<CR>")
+eq("nhảy tới note", vim.api.nvim_get_current_line(), "### Hai")
+vim.cmd("Cornell summary")
+vim.cmd("stopinsert")
+eq("vào ô Summary", vim.api.nvim_get_current_win() ~= main, true)
+vim.cmd("Cornell toggle")
+eq("đóng layout", vim.api.nvim_tabpage_list_wins(0), { main })
+vim.cmd("Cornell toggle")
+vim.cmd("wincmd h")
+vim.cmd("close")
+wait()
+eq("đóng 1 ô thì đóng cả layout", vim.api.nvim_tabpage_list_wins(0), { main })
+vim.cmd("write")
+vim.cmd("Cornell toggle")
+vim.cmd.edit(dir .. "/khac.txt")
+wait()
+eq("mở file khác", vim.api.nvim_tabpage_list_wins(0), { main })
+vim.cmd.edit(first)
+
+-- ôn tập
+vim.api.nvim_buf_set_lines(0, -1, -1, false, { "tóm tắt" })
+vim.cmd("write")
+local fdm = vim.wo.foldmethod
+vim.cmd("Cornell toggle")
+vim.cmd("Cornell review")
+eq("ôn tập đóng layout", #vim.api.nvim_tabpage_list_wins(0), 1)
+eq("che note", vim.fn.foldclosed(at("- a")) > 0, true)
+eq("che code", vim.fn.foldclosed(at("select 1;")) > 0, true)
+eq("che summary", vim.fn.foldclosed(at("tóm tắt")) > 0, true)
+eq("cue vẫn hiện", vim.fn.foldclosed(at("### Hai")), -1)
+feed("<Tab>")
+eq("mở đáp án", vim.fn.foldclosed(at("- a")), -1)
+eq("cue khác vẫn che", vim.fn.foldclosed(at("select 1;")) > 0, true)
+feed("<Tab>")
+eq("che lại", vim.fn.foldclosed(at("- a")) > 0, true)
+feed("]]")
+eq("cue sau", vim.api.nvim_get_current_line(), "### Hai")
+vim.ui.select = function(items, _, cb) cb(items[1], 1) end
+feed("q")
+eq("khôi phục", { vim.wo.foldmethod, vim.bo.modifiable, vim.fn.maparg("q", "n") }, { fdm, true, "" })
+local meta = parser.meta(vim.fn.readfile(first))
+eq("lịch ôn đã lưu", { meta.review_count, meta.next_review }, { "1", util.date(3) })
+eq("chưa nhớ", { review.schedule(4, false) }, { 0, util.date(1) })
+eq("tối đa", { review.schedule(20, true) }, { 21, util.date(30) })
+vim.cmd("Cornell review")
+vim.cmd.edit(dir .. "/khac.txt")
+eq("rời file khi đang ôn", vim.bo.modifiable, true)
+vim.cmd.edit(first)
+eq("quay lại file", { vim.bo.modifiable, vim.wo.foldmethod }, { true, fdm })
+
+-- đến hạn
+eq("chưa đến hạn", #review.list_due(), 0)
+require("cornell.note").set_meta(0, { { "next_review", util.date(-2) } })
+vim.cmd("write")
+eq("đến hạn", vim.tbl_map(function(d) return d.path end, review.list_due()), { first })
+vim.cmd("enew")
+vim.cmd("Cornell due")
+wait()
+eq("due mở và ôn", { vim.api.nvim_buf_get_name(0), review.active(vim.api.nvim_get_current_buf()) }, { first, true })
+
+vim.fn.delete(dir, "rf")
+print(("%d kiểm tra, %d lỗi"):format(count, failed))
+os.exit(failed == 0 and 0 or 1)

@@ -1,0 +1,116 @@
+# cornell.nvim
+
+Ghi chú theo phương pháp Cornell trong Neovim / LazyVim. Mỗi ghi chú là một file Markdown bình thường.
+
+```
+┌─ Cues ───────────┬─ Notes ──────────────────────┐
+│ ▸ SGA gồm gì?    │ ### SGA gồm gì?              │
+│ ▸ PGA khác SGA?  │ - Buffer cache, shared pool  │
+├──────────────────┴──────────────────────────────┤
+│ Summary                                         │
+└─────────────────────────────────────────────────┘
+```
+
+Cần Neovim 0.10 trở lên. Không bắt buộc plugin nào khác.
+
+## Cài đặt với LazyVim
+
+Tạo file `~/.config/nvim/lua/plugins/cornell.lua`:
+
+```lua
+return {
+  {
+    "GITHUB_USERNAME/cornell.nvim",
+    event = "VeryLazy",
+    cmd = "Cornell",
+    opts = {},
+  },
+  {
+    "folke/which-key.nvim",
+    optional = true,
+    opts = { spec = { { "<leader>k", group = "cornell" } } },
+  },
+}
+```
+
+Mở lại Neovim, lazy.nvim sẽ tự clone về. Nếu muốn tự clone để vừa dùng vừa sửa,
+thay dòng tên repo bằng `dir = "~/đường/dẫn/cornell.nvim"`.
+
+## Phím tắt và lệnh
+
+| Phím | Lệnh | Việc |
+|---|---|---|
+| `<leader>kn` | `:Cornell new [tiêu đề]` | Tạo ghi chú |
+| `<leader>kc` | `:Cornell cue [nội dung]` | Thêm cue phía trên đoạn đang đứng; nếu đã có thì sửa |
+| `<leader>ks` | `:Cornell summary` | Tới Summary |
+| `<leader>kk` | `:Cornell toggle` | Bật/tắt layout Cornell |
+| `<leader>kf` | `:Cornell find` | Tìm ghi chú |
+| `<leader>kg` | `:Cornell grep` | Tìm nội dung |
+| `<leader>kr` | `:Cornell review` | Ôn tập |
+| `<leader>kd` | `:Cornell due` | Ghi chú đến hạn ôn |
+
+Trong cột Cues: `<CR>` nhảy tới note, `q` đóng layout.
+
+Khi ôn tập: `<Tab>` mở/che đáp án, `]]` và `[[` chuyển cue, `q` kết thúc và chấm kết quả.
+File bị khóa sửa cho tới khi kết thúc.
+
+## Định dạng ghi chú
+
+```markdown
+---
+title: "Kiến trúc Oracle"
+date: 2026-12-23
+tags: []
+review_count: 0
+next_review: 2026-12-24
+---
+
+## Notes
+
+### SGA gồm gì?
+- Buffer cache, shared pool
+
+## Summary
+
+SGA là vùng nhớ dùng chung của instance.
+```
+
+Mỗi heading `###` trong phần Notes là một cue. Phần bên dưới, tới cue kế tiếp, là note của nó.
+
+## Lịch ôn
+
+Mặc định cách 1, 3, 7, 14, 30 ngày. Chọn "Nhớ tốt" thì sang mốc kế tiếp, "Chưa nhớ" thì quay về mốc đầu.
+
+## Cấu hình
+
+Giá trị mặc định:
+
+```lua
+opts = {
+  dir = "~/notes/cornell",
+  sections = { notes = "Notes", summary = "Summary" },
+  intervals = { 1, 3, 7, 14, 30 },
+  auto_layout = false, -- true: tự mở layout khi tạo ghi chú
+  layout = { cue_width = 32, summary_height = 8 },
+  keys = { -- đặt keys = false, hoặc từng phím = false để tắt
+    new = "<leader>kn",
+    cue = "<leader>kc",
+    summary = "<leader>ks",
+    toggle = "<leader>kk",
+    find = "<leader>kf",
+    grep = "<leader>kg",
+    review = "<leader>kr",
+    due = "<leader>kd",
+  },
+}
+```
+
+## Chạy test
+
+```sh
+nvim --clean --headless -u NONE -l tests/run.lua
+```
+
+## Giấy phép
+
+MIT
