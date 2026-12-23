@@ -48,6 +48,7 @@ thay dòng tên repo bằng `dir = "~/đường/dẫn/cornell.nvim"`.
 | `<leader>ki` | `:Cornell info` | Hiện/ẩn title, date, tags... (khi đang bật layout) |
 | `<leader>kf` | `:Cornell find` | Tìm ghi chú |
 | `<leader>kg` | `:Cornell grep` | Tìm nội dung |
+| `<leader>k/` | `:Cornell cues` | Tìm cue trong mọi ghi chú (gõ không dấu cũng được) |
 | `<leader>kr` | `:Cornell review` | Ôn tập |
 | `<leader>kd` | `:Cornell due` | Ghi chú đến hạn ôn |
 
@@ -108,6 +109,7 @@ opts = {
     info = "<leader>ki",
     find = "<leader>kf",
     grep = "<leader>kg",
+    cues = "<leader>k/",
     review = "<leader>kr",
     due = "<leader>kd",
   },

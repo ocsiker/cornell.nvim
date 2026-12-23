@@ -9,6 +9,7 @@ local actions = {
   info = { "Hiện/ẩn thông tin đầu file", function() require("cornell.layout").toggle_info() end },
   find = { "Tìm ghi chú", function() require("cornell.picker").find() end },
   grep = { "Tìm nội dung", function() require("cornell.picker").grep() end },
+  cues = { "Tìm cue", function() require("cornell.picker").cues() end },
   review = { "Ôn tập", function() require("cornell.review").start() end },
   due = { "Đến hạn ôn", function() require("cornell.review").due() end },
 }

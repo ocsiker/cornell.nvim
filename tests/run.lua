@@ -248,6 +248,26 @@ vim.cmd("Cornell due")
 wait()
 eq("due mở và ôn", { vim.api.nvim_buf_get_name(0), review.active(vim.api.nvim_get_current_buf()) }, { first, true })
 
+-- tìm cue
+vim.cmd("silent! only | %bwipeout!")
+vim.fn.writefile({ "---", 'title: "Khác"', "---", "## Notes", "### Bộ nhớ đệm", "x", "## Summary" }, dir .. "/khac-nua.md")
+vim.cmd.edit(first)
+vim.api.nvim_buf_set_lines(0, at("### Hai") - 1, at("### Hai"), false, { "### Hai chưa lưu" })
+local found = vim.tbl_map(function(i) return i.cue end, require("cornell.picker").list_cues())
+eq("cue ghi chú đang mở đứng đầu", { found[1], found[2], vim.tbl_contains(found, "Bộ nhớ đệm") }, { "Một sửa", "Hai chưa lưu", true })
+eq("không lặp", #vim.tbl_filter(function(t) return t == "Một sửa" end, found), 1)
+eq("bỏ dấu", util.plain("Bộ nhớ Đệm"), "bo nho dem")
+vim.cmd("write | Cornell toggle | wincmd h")
+vim.ui.select = function(items, _, cb)
+  for i, item in ipairs(items) do
+    if item.cue == "Bộ nhớ đệm" then return cb(item, i) end
+  end
+end
+vim.cmd("Cornell cues")
+wait()
+wait()
+eq("nhảy sang ghi chú khác, giữ layout", { vim.api.nvim_get_current_line(), #vim.api.nvim_tabpage_list_wins(0) }, { "### Bộ nhớ đệm", 3 })
+
 vim.fn.delete(dir, "rf")
 print(("%d kiểm tra, %d lỗi"):format(count, failed))
 os.exit(failed == 0 and 0 or 1)

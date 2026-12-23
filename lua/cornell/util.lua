@@ -24,12 +24,18 @@ for ascii, chars in pairs(groups) do
   end
 end
 
---- "Bộ nhớ SGA là gì?" -> "bo-nho-sga-la-gi"
-function M.slug(text)
+--- Chữ thường, bỏ dấu: "Bộ nhớ SGA" -> "bo nho sga"
+function M.plain(text)
   text = vim.fn.tolower(text)
   text = text:gsub("[\194-\244][\128-\191]*", plain)
   -- Dấu tổ hợp (chữ Việt dạng NFD)
   text = text:gsub("\204[\128-\191]", ""):gsub("\205[\128-\175]", "")
+  return text
+end
+
+--- "Bộ nhớ SGA là gì?" -> "bo-nho-sga-la-gi"
+function M.slug(text)
+  text = M.plain(text)
   text = text:gsub("[%s%p]+", "-"):gsub("^%-+", ""):gsub("%-+$", "")
   return text ~= "" and text or "note"
 end

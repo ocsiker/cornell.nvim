@@ -23,6 +23,7 @@ M.defaults = {
     info = "<leader>ki",
     find = "<leader>kf",
     grep = "<leader>kg",
+    cues = "<leader>k/",
     review = "<leader>kr",
     due = "<leader>kd",
   },
