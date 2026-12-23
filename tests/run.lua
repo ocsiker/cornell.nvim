@@ -268,6 +268,26 @@ wait()
 wait()
 eq("nhảy sang ghi chú khác, giữ layout", { vim.api.nvim_get_current_line(), #vim.api.nvim_tabpage_list_wins(0) }, { "### Bộ nhớ đệm", 3 })
 
+-- ô nhập dùng được với vietnamese.nvim
+vim.cmd("silent! only | %bwipeout!")
+wait()
+vim.ui.input = function()
+  vim.cmd("botright 1new")
+  vim.bo.buftype = "prompt"
+end
+local function kind()
+  util.input({}, function() end)
+  local got = vim.bo.buftype
+  vim.cmd("bwipeout!")
+  return got
+end
+eq("không có vietnamese.nvim thì giữ nguyên", kind(), "prompt")
+package.loaded["vietnamese"] = {}
+eq("có vietnamese.nvim", kind(), "nofile")
+package.loaded["vietnamese"] = nil
+vim.cmd.edit(dir .. "/khac-nua.md")
+vim.cmd("Cornell toggle")
+
 -- độ rộng cột Cues
 local function cue_width()
   vim.cmd("redraw")

@@ -67,7 +67,7 @@ function M.new(title)
   if title and vim.trim(title) ~= "" then
     return create(vim.trim(title))
   end
-  vim.ui.input({ prompt = "Tiêu đề ghi chú: " }, function(input)
+  util.input({ prompt = "Tiêu đề ghi chú: " }, function(input)
     if input and vim.trim(input) ~= "" then
       vim.schedule(function()
         create(vim.trim(input))
@@ -103,7 +103,7 @@ local function ask(prompt, default, text, fn)
   if text and vim.trim(text) ~= "" then
     done(text)
   else
-    vim.ui.input({ prompt = prompt, default = default }, done)
+    util.input({ prompt = prompt, default = default }, done)
   end
 end
 

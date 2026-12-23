@@ -8,6 +8,32 @@ function M.warn(msg)
   vim.notify(msg, vim.log.levels.WARN, { title = "Cornell" })
 end
 
+local function has_vietnamese()
+  if package.loaded["vietnamese"] then
+    return true
+  end
+  -- Đã khai báo trong lazy.nvim nhưng chưa nạp (thường chờ InsertEnter)
+  local ok, lazy = pcall(require, "lazy.core.config")
+  return ok and lazy.plugins ~= nil and lazy.plugins["vietnamese.nvim"] ~= nil
+end
+
+--- vim.ui.input dùng được với vietnamese.nvim. Plugin đó bỏ qua buffer loại "prompt",
+--- nên đổi loại của riêng ô nhập này; các ô tìm kiếm khác không bị ảnh hưởng.
+function M.input(opts, fn)
+  local vietnamese = has_vietnamese()
+  if vietnamese then
+    -- snacks.input đặt lại loại buffer sau mỗi phím, nên phải khai báo từ lúc mở
+    opts = vim.tbl_extend("force", opts, { win = { bo = { buftype = "nofile" } } })
+  end
+  local before = vim.api.nvim_get_current_buf()
+  vim.ui.input(opts, fn)
+  -- Các ô nhập khác (dressing...)
+  local buf = vim.api.nvim_get_current_buf()
+  if vietnamese and buf ~= before and vim.bo[buf].buftype == "prompt" then
+    vim.bo[buf].buftype = "nofile"
+  end
+end
+
 local groups = {
   a = "àáảãạăằắẳẵặâầấẩẫậ",
   e = "èéẻẽẹêềếểễệ",

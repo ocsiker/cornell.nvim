@@ -62,6 +62,11 @@ Phần Summary cũng được ẩn bên Notes vì đã có ô riêng bên dướ
 Khi ôn tập: `<Tab>` mở/che đáp án, `]]` và `[[` chuyển cue, `q` kết thúc và chấm kết quả.
 File bị khóa sửa cho tới khi kết thúc.
 
+## Gõ tiếng Việt
+
+Dùng được với [vietnamese.nvim](https://github.com/sontungexpt/vietnamese.nvim), kể cả trong ô nhập cue và tiêu đề.
+Không cần cấu hình thêm.
+
 ## Định dạng ghi chú
 
 ```markdown
