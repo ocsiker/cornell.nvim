@@ -2,7 +2,8 @@ local M = {}
 
 local actions = {
   new = { "Tạo ghi chú", function(arg) require("cornell.note").new(arg) end },
-  cue = { "Thêm/sửa cue", function(arg) require("cornell.note").cue(arg) end },
+  cue = { "Tạo cue mới", function(arg) require("cornell.note").cue(arg) end },
+  edit = { "Sửa cue", function(arg) require("cornell.note").edit_cue(arg) end },
   summary = { "Tới Summary", function() require("cornell.note").summary() end },
   toggle = { "Bật/tắt layout", function() require("cornell.layout").toggle() end },
   find = { "Tìm ghi chú", function() require("cornell.picker").find() end },

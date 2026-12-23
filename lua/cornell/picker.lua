@@ -11,8 +11,14 @@ function M.files()
   local files = vim.fs.find(function(name)
     return name:match("%.md$") ~= nil
   end, { path = dir, type = "file", limit = math.huge })
+  -- Mới sửa gần đây lên đầu
+  local mtime = {}
+  for _, path in ipairs(files) do
+    local stat = vim.uv.fs_stat(path)
+    mtime[path] = stat and stat.mtime.sec or 0
+  end
   table.sort(files, function(a, b)
-    return a > b
+    return mtime[a] == mtime[b] and a < b or mtime[a] > mtime[b]
   end)
   return files
 end

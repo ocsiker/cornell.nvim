@@ -41,7 +41,8 @@ thay dòng tên repo bằng `dir = "~/đường/dẫn/cornell.nvim"`.
 | Phím | Lệnh | Việc |
 |---|---|---|
 | `<leader>kn` | `:Cornell new [tiêu đề]` | Tạo ghi chú |
-| `<leader>kc` | `:Cornell cue [nội dung]` | Thêm cue phía trên đoạn đang đứng; nếu đã có thì sửa |
+| `<leader>kc` | `:Cornell cue [nội dung]` | Tạo cue mới: đặt trên đoạn chưa có cue; ở dòng trống hoặc đoạn đã có cue thì mở mục mới |
+| `<leader>ke` | `:Cornell edit [nội dung]` | Sửa cue của phần đang đứng |
 | `<leader>ks` | `:Cornell summary` | Tới Summary |
 | `<leader>kk` | `:Cornell toggle` | Bật/tắt layout Cornell |
 | `<leader>kf` | `:Cornell find` | Tìm ghi chú |
@@ -51,6 +52,8 @@ thay dòng tên repo bằng `dir = "~/đường/dẫn/cornell.nvim"`.
 
 Cột Cues luôn xếp mỗi cue cùng hàng với heading của nó bên Notes và cuộn theo Notes. Trong cột này:
 `j`/`k` đi từng cue, `<CR>` nhảy tới note, `i`/`a`/`o` viết tiếp note của cue đó, `q` đóng layout.
+
+Khi layout mở, phần Summary được ẩn bên Notes vì đã có ô riêng bên dưới (Neovim 0.11 trở lên).
 
 Khi ôn tập: `<Tab>` mở/che đáp án, `]]` và `[[` chuyển cue, `q` kết thúc và chấm kết quả.
 File bị khóa sửa cho tới khi kết thúc.
@@ -97,6 +100,7 @@ opts = {
   keys = { -- đặt keys = false, hoặc từng phím = false để tắt
     new = "<leader>kn",
     cue = "<leader>kc",
+    edit = "<leader>ke",
     summary = "<leader>ks",
     toggle = "<leader>kk",
     find = "<leader>kf",

@@ -43,7 +43,7 @@ end
 local function create(title)
   local dir = config.dir()
   vim.fn.mkdir(dir, "p")
-  local base = ("%s/%s-%s"):format(dir, util.date(), util.slug(title))
+  local base = ("%s/%s"):format(dir, util.slug(title))
   local path, n = base .. ".md", 1
   while vim.uv.fs_stat(path) or vim.fn.bufexists(path) == 1 do
     n = n + 1
@@ -74,12 +74,8 @@ function M.new(title)
   end)
 end
 
---- Vị trí đặt cue cho đoạn ở dòng `row`: trả về dòng đầu đoạn và cue có sẵn ngay trên nó
+--- Dòng đầu của đoạn chứa dòng `row`, và đoạn đó đã có cue ngay phía trên chưa
 function M.target(lines, doc, row)
-  local cue = parser.cue_at(doc, row)
-  if cue and cue.line == row then
-    return row, cue
-  end
   local top = doc.fence[row] or row
   while top - 1 > doc.notes and not lines[top - 1]:match("^%s*$") do
     if not doc.fence[top - 1] and lines[top - 1]:match("^#+%s") then
@@ -91,44 +87,90 @@ function M.target(lines, doc, row)
   while above > doc.notes and lines[above]:match("^%s*$") do
     above = above - 1
   end
-  if cue and cue.line == above then
-    return top, cue
-  end
-  return top
+  local cue = parser.cue_at(doc, row)
+  return top, cue ~= nil and (cue.line == row or cue.line == above)
 end
 
+local function ask(prompt, default, text, fn)
+  local function done(input)
+    input = input and vim.trim(input)
+    if input and input ~= "" then
+      fn(input)
+    end
+  end
+  if text and vim.trim(text) ~= "" then
+    done(text)
+  else
+    vim.ui.input({ prompt = prompt, default = default }, done)
+  end
+end
+
+--- Tạo cue mới. Đoạn chưa có cue: đặt ngay phía trên đoạn đó.
+--- Dòng trống hoặc đoạn đã có cue: mở một mục mới và vào chế độ gõ.
 function M.cue(text)
   local buf, doc = M.current()
   if not buf then
     return
   end
-  local row = vim.api.nvim_win_get_cursor(0)[1]
-  if row <= doc.notes or row > doc.notes_last then
+  local win, row = vim.api.nvim_get_current_win(), vim.api.nvim_win_get_cursor(0)[1]
+  if row < doc.notes or row > doc.notes_last then
     return util.warn("Hãy đặt con trỏ trong phần " .. config.options.sections.notes)
   end
-  local top, existing = M.target(get(buf, 0, -1), doc, row)
+  local lines = get(buf, 0, -1)
+  local blank = row == doc.notes or (lines[row]:match("^%s*$") and not doc.fence[row])
+  local top, has_cue = M.target(lines, doc, row)
 
-  local function apply(input)
-    input = input and vim.trim(input)
-    if not input or input == "" or not vim.api.nvim_buf_is_valid(buf) then
+  ask("Cue mới: ", nil, text, function(input)
+    if not (vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_win_is_valid(win)) then
       return
     end
     local heading = "### " .. input
-    if existing then
-      vim.api.nvim_buf_set_lines(buf, existing.line - 1, existing.line, false, { heading })
+    if not blank and not has_cue then
+      local new = { heading }
+      if not lines[top - 1]:match("^%s*$") then
+        table.insert(new, 1, "")
+      end
+      vim.api.nvim_buf_set_lines(buf, top - 1, top - 1, false, new)
       return
     end
-    local new = { heading }
-    if not get(buf, top - 2, top - 1)[1]:match("^%s*$") then
-      table.insert(new, 1, "")
-    end
-    vim.api.nvim_buf_set_lines(buf, top - 1, top - 1, false, new)
-  end
 
-  if text and vim.trim(text) ~= "" then
-    return apply(text)
+    -- Thay cụm dòng trống quanh vị trí chèn bằng đúng một dòng trống mỗi bên
+    local after = row
+    if not blank then
+      local cue = parser.cue_at(doc, row)
+      after = cue.last
+    end
+    local first, last = after, after
+    while first > doc.notes and lines[first]:match("^%s*$") do
+      first = first - 1
+    end
+    while last < doc.notes_last and lines[last + 1]:match("^%s*$") do
+      last = last + 1
+    end
+    vim.api.nvim_buf_set_lines(buf, first, last, false, { "", heading, "", "" })
+    vim.api.nvim_set_current_win(win)
+    vim.api.nvim_win_set_cursor(win, { first + 3, 0 })
+    vim.schedule(function()
+      vim.cmd.startinsert()
+    end)
+  end)
+end
+
+--- Sửa cue của phần note đang đứng
+function M.edit_cue(text)
+  local buf, doc = M.current()
+  if not buf then
+    return
   end
-  vim.ui.input({ prompt = existing and "Sửa cue: " or "Cue: ", default = existing and existing.text or nil }, apply)
+  local cue = parser.cue_at(doc, vim.api.nvim_win_get_cursor(0)[1])
+  if not cue then
+    return util.warn("Chỗ này chưa thuộc cue nào")
+  end
+  ask("Sửa cue: ", cue.text, text, function(input)
+    if vim.api.nvim_buf_is_valid(buf) then
+      vim.api.nvim_buf_set_lines(buf, cue.line - 1, cue.line, false, { "### " .. input })
+    end
+  end)
 end
 
 function M.summary()

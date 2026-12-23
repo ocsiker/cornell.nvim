@@ -5,6 +5,7 @@ local util = require("cornell.util")
 local M = {}
 
 local ns = vim.api.nvim_create_namespace("cornell_layout")
+local hide_ns = vim.api.nvim_create_namespace("cornell_hide_summary")
 ---@type table<integer, {main:integer, cues:integer, summary:integer?, buf:integer, cue_buf:integer, group:integer}>
 local states = {}
 
@@ -31,6 +32,23 @@ function M.focus_main()
   local win = vim.api.nvim_get_current_win()
   if s and valid(s.main) and (win == s.cues or win == s.summary) then
     vim.api.nvim_set_current_win(s.main)
+  end
+end
+
+--- Ẩn phần Summary trong cửa sổ Notes, vì đã có ô Summary bên dưới (cần Neovim 0.11)
+local function hide_summary(s, doc)
+  vim.api.nvim_buf_clear_namespace(s.buf, hide_ns, 0, -1)
+  local count = vim.api.nvim_buf_line_count(s.buf)
+  if not (s.can_hide and valid(s.summary) and doc.summary and doc.summary_last == count) then
+    return
+  end
+  vim.api.nvim_buf_set_extmark(s.buf, hide_ns, doc.summary - 1, 0, {
+    end_row = count - 1,
+    conceal_lines = "",
+  })
+  -- Không để con trỏ đi vào phần đang ẩn
+  if vim.api.nvim_win_get_cursor(s.main)[1] >= doc.summary and doc.summary > 1 then
+    vim.api.nvim_win_set_cursor(s.main, { doc.summary - 1, 0 })
   end
 end
 
@@ -83,6 +101,7 @@ local function render(s)
     return
   end
   local doc = parser.buf(s.buf)
+  hide_summary(s, doc)
   local info = vim.fn.getwininfo(s.cues)[1]
   local top_row = info.winrow + info.winbar -- hàng màn hình của dòng đầu cột Cues
   local topline = vim.api.nvim_win_call(s.main, function()
@@ -148,6 +167,12 @@ function M.close(tab)
   end
   states[tab] = nil
   pcall(vim.api.nvim_del_augroup_by_id, s.group)
+  if vim.api.nvim_buf_is_valid(s.buf) then
+    vim.api.nvim_buf_clear_namespace(s.buf, hide_ns, 0, -1)
+  end
+  if s.own_conceal and valid(s.main) then
+    vim.api.nvim_set_option_value("conceallevel", s.own_conceal, { win = s.main, scope = "local" })
+  end
   if s.own_winbar and valid(s.main) then
     vim.api.nvim_set_option_value("winbar", "", { win = s.main, scope = "local" })
   end
@@ -291,6 +316,14 @@ function M.open()
   end, { buffer = s.cue_buf, nowait = true, desc = "Đóng layout" })
 
   s.group = vim.api.nvim_create_augroup("cornell_layout_" .. tab, { clear = true })
+  -- Chỉ ẩn trong cửa sổ Notes; ô Summary vẫn hiện đủ
+  s.can_hide = vim.fn.has("nvim-0.11") == 1
+    and vim.api.nvim__ns_set ~= nil
+    and (pcall(vim.api.nvim__ns_set, hide_ns, { wins = { main } }))
+  if s.can_hide and vim.wo[main].conceallevel < 2 then
+    s.own_conceal = vim.wo[main].conceallevel
+    set(main, { conceallevel = 2 })
+  end
   states[tab] = s
   -- Neovim nhớ winbar theo từng file, nên phải gỡ khi mở lại file lúc layout đã đóng
   vim.api.nvim_create_autocmd("BufWinEnter", {

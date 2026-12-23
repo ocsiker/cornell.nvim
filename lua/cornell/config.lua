@@ -16,6 +16,7 @@ M.defaults = {
   keys = {
     new = "<leader>kn",
     cue = "<leader>kc",
+    edit = "<leader>ke",
     summary = "<leader>ks",
     toggle = "<leader>kk",
     find = "<leader>kf",
