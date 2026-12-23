@@ -33,6 +33,25 @@ function M.setup(opts)
   end
   local config = require("cornell.config")
   config.setup(opts)
+  if not config.options.completion then
+    local function disable(buf)
+      local name = vim.fs.normalize(vim.api.nvim_buf_get_name(buf))
+      if vim.startswith(name, config.dir() .. "/") then
+        vim.b[buf].completion = false
+      end
+    end
+    vim.api.nvim_create_autocmd({ "BufReadPost", "BufNewFile" }, {
+      group = vim.api.nvim_create_augroup("cornell_completion", { clear = true }),
+      pattern = "*.md",
+      callback = function(ev)
+        disable(ev.buf)
+      end,
+    })
+    -- File đã mở trước khi plugin được nạp
+    for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+      disable(buf)
+    end
+  end
   for name, key in pairs(config.options.keys or {}) do
     if key and actions[name] then
       vim.keymap.set("n", key, function()

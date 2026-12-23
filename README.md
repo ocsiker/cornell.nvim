@@ -49,7 +49,8 @@ thay dòng tên repo bằng `dir = "~/đường/dẫn/cornell.nvim"`.
 | `<leader>kr` | `:Cornell review` | Ôn tập |
 | `<leader>kd` | `:Cornell due` | Ghi chú đến hạn ôn |
 
-Trong cột Cues: `<CR>` nhảy tới note, `q` đóng layout.
+Cột Cues luôn xếp mỗi cue cùng hàng với heading của nó bên Notes và cuộn theo Notes. Trong cột này:
+`j`/`k` đi từng cue, `<CR>` nhảy tới note, `i`/`a`/`o` viết tiếp note của cue đó, `q` đóng layout.
 
 Khi ôn tập: `<Tab>` mở/che đáp án, `]]` và `[[` chuyển cue, `q` kết thúc và chấm kết quả.
 File bị khóa sửa cho tới khi kết thúc.
@@ -91,6 +92,7 @@ opts = {
   sections = { notes = "Notes", summary = "Summary" },
   intervals = { 1, 3, 7, 14, 30 },
   auto_layout = false, -- true: tự mở layout khi tạo ghi chú
+  completion = false,  -- true: bật menu gợi ý từ (blink.cmp) trong ghi chú
   layout = { cue_width = 32, summary_height = 8 },
   keys = { -- đặt keys = false, hoặc từng phím = false để tắt
     new = "<leader>kn",

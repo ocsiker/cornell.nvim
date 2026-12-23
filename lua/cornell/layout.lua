@@ -34,36 +34,110 @@ function M.focus_main()
   end
 end
 
-local function highlight(s, doc)
-  if not (valid(s.main) and valid(s.cues)) then
-    return
+--- Cắt chữ theo bề rộng hiển thị, tối đa `max` dòng
+function M.wrap(text, width, max)
+  local out, line = {}, ""
+  local function push(value)
+    table.insert(out, value)
   end
-  vim.api.nvim_buf_clear_namespace(s.cue_buf, ns, 0, -1)
-  local _, index = parser.cue_at(doc, vim.api.nvim_win_get_cursor(s.main)[1])
-  if index then
-    vim.api.nvim_buf_set_extmark(s.cue_buf, ns, index - 1, 0, { line_hl_group = "Visual" })
-    if vim.api.nvim_get_current_win() ~= s.cues then
-      vim.api.nvim_win_set_cursor(s.cues, { index, 0 })
+  for word in text:gmatch("%S+") do
+    local joined = line == "" and word or (line .. " " .. word)
+    if vim.fn.strdisplaywidth(joined) <= width then
+      line = joined
+    else
+      if line ~= "" then
+        push(line)
+      end
+      -- Từ dài hơn cả cột
+      while vim.fn.strdisplaywidth(word) > width do
+        local n = vim.fn.strchars(word)
+        while n > 1 and vim.fn.strdisplaywidth(vim.fn.strcharpart(word, 0, n)) > width do
+          n = n - 1
+        end
+        push(vim.fn.strcharpart(word, 0, n))
+        word = vim.fn.strcharpart(word, n)
+        if n < 1 or word == "" then
+          break
+        end
+      end
+      line = word
     end
   end
+  if line ~= "" then
+    push(line)
+  end
+  if #out > max then
+    out = vim.list_slice(out, 1, max)
+    local last = out[max]
+    while last ~= "" and vim.fn.strdisplaywidth(last .. "…") > width do
+      last = vim.fn.strcharpart(last, 0, vim.fn.strchars(last) - 1)
+    end
+    out[max] = last .. "…"
+  end
+  return out
 end
 
+--- Vẽ cột Cues sao cho mỗi cue nằm cùng hàng màn hình với heading của nó bên Notes
 local function render(s)
-  if not (vim.api.nvim_buf_is_valid(s.buf) and vim.api.nvim_buf_is_valid(s.cue_buf)) then
+  if not (valid(s.main) and valid(s.cues) and vim.api.nvim_win_get_buf(s.main) == s.buf) then
     return
   end
   local doc = parser.buf(s.buf)
-  local lines = {}
-  for _, cue in ipairs(doc.cues) do
-    table.insert(lines, "▸ " .. (cue.text ~= "" and cue.text or "(trống)"))
+  local info = vim.fn.getwininfo(s.cues)[1]
+  local top_row = info.winrow + info.winbar -- hàng màn hình của dòng đầu cột Cues
+  local topline = vim.api.nvim_win_call(s.main, function()
+    return vim.fn.line("w0")
+  end)
+
+  -- Cue đang nhìn thấy, và cue có heading đã trôi lên trên nhưng note vẫn còn hiện
+  local shown = {}
+  for i, cue in ipairs(doc.cues) do
+    local row = vim.fn.screenpos(s.main, cue.line, 1).row
+    if row > 0 then
+      row = row - top_row + 1
+    elseif cue.line < topline and cue.last >= topline then
+      row = 1
+    end
+    if row >= 1 and row <= info.height then
+      table.insert(shown, { index = i, row = row, text = cue.text ~= "" and cue.text or "(trống)" })
+    end
   end
-  if #lines == 0 then
-    lines = { "(chưa có cue)" }
+
+  local lines, rows = {}, {}
+  for i = 1, info.height do
+    lines[i] = ""
   end
+  local _, active = parser.cue_at(doc, vim.api.nvim_win_get_cursor(s.main)[1])
+  local marked = {}
+  for i, item in ipairs(shown) do
+    local stop = shown[i + 1] and shown[i + 1].row - 1 or info.height
+    for row = item.row, stop do
+      rows[row] = item.index
+    end
+    if stop >= item.row then
+      for n, text in ipairs(M.wrap(item.text, math.max(info.width - 3, 5), stop - item.row + 1)) do
+        lines[item.row + n - 1] = (n == 1 and "▸ " or "  ") .. text
+        if item.index == active then
+          table.insert(marked, item.row + n - 1)
+        end
+      end
+    end
+  end
+  if #doc.cues == 0 then
+    lines[1] = "(chưa có cue)"
+  end
+  s.rows = rows
+
   vim.bo[s.cue_buf].modifiable = true
   vim.api.nvim_buf_set_lines(s.cue_buf, 0, -1, false, lines)
   vim.bo[s.cue_buf].modifiable = false
-  highlight(s, doc)
+  vim.api.nvim_buf_clear_namespace(s.cue_buf, ns, 0, -1)
+  for _, row in ipairs(marked) do
+    vim.api.nvim_buf_set_extmark(s.cue_buf, ns, row - 1, 0, { line_hl_group = "Visual" })
+  end
+  vim.api.nvim_win_call(s.cues, function()
+    vim.fn.winrestview({ topline = 1, lnum = marked[1] or 1, col = 0 })
+  end)
 end
 
 function M.close(tab)
@@ -74,6 +148,9 @@ function M.close(tab)
   end
   states[tab] = nil
   pcall(vim.api.nvim_del_augroup_by_id, s.group)
+  if s.own_winbar and valid(s.main) then
+    vim.api.nvim_set_option_value("winbar", "", { win = s.main, scope = "local" })
+  end
   for _, win in ipairs({ s.cues, s.summary }) do
     if valid(win) then
       -- pcall: không đóng được cửa sổ cuối cùng
@@ -88,14 +165,54 @@ local function set(win, opts)
   end
 end
 
+local function cue_under_cursor(s)
+  local index = (s.rows or {})[vim.api.nvim_win_get_cursor(s.cues)[1]]
+  return parser.buf(s.buf).cues[index or 0], index
+end
+
 local function jump(s)
-  local cue = parser.buf(s.buf).cues[vim.api.nvim_win_get_cursor(s.cues)[1]]
+  local cue = cue_under_cursor(s)
   if cue and valid(s.main) then
     vim.api.nvim_set_current_win(s.main)
     vim.cmd("normal! m'")
     vim.api.nvim_win_set_cursor(s.main, { cue.line, 0 })
-    vim.cmd("normal! zvzt")
+    vim.cmd("normal! zv")
   end
+end
+
+--- j/k trong cột Cues: đi từng cue, cửa sổ Notes cuộn theo
+local function move(s, step)
+  local cues = parser.buf(s.buf).cues
+  local _, index = parser.cue_at({ cues = cues }, vim.api.nvim_win_get_cursor(s.main)[1])
+  local cue = cues[math.max(1, math.min(#cues, index and index + step or 1))]
+  if cue then
+    vim.api.nvim_win_set_cursor(s.main, { cue.line, 0 })
+    vim.api.nvim_win_call(s.main, function()
+      vim.cmd("normal! zv")
+    end)
+    vim.cmd.redraw()
+    render(s)
+  end
+end
+
+--- Gõ i/a/o trong cột Cues: sang Notes, thêm dòng mới vào cuối note của cue đó
+local function write_note(s)
+  local cue = cue_under_cursor(s)
+  local doc = parser.buf(s.buf)
+  local first = cue and cue.line or doc.notes
+  local last = cue and cue.last or doc.notes_last
+  if not first then
+    return
+  end
+  local lines = vim.api.nvim_buf_get_lines(s.buf, 0, -1, false)
+  while last > first and lines[last]:match("^%s*$") do
+    last = last - 1
+  end
+  local bullet = last > first and lines[last]:match("^%s*[-*+] ") or ""
+  vim.api.nvim_buf_set_lines(s.buf, last, last, false, { bullet })
+  vim.api.nvim_set_current_win(s.main)
+  vim.api.nvim_win_set_cursor(s.main, { last + 1, #bullet })
+  vim.cmd("startinsert!")
 end
 
 function M.open()
@@ -146,12 +263,26 @@ function M.open()
     foldenable = false,
     spell = false,
     list = false,
-    wrap = true,
-    linebreak = true,
-    breakindent = true,
-    breakindentopt = "shift:2",
-    cursorline = true,
+    wrap = false,
+    scrolloff = 0,
+    cursorline = false,
   })
+  -- Cùng có winbar thì hai cột mới bắt đầu ở cùng một hàng
+  local title = " " .. config.options.sections.notes
+  if vim.wo[main].winbar == "" or vim.wo[main].winbar == title then
+    set(main, { winbar = title })
+    s.own_winbar = true
+  end
+  for key, step in pairs({ j = 1, k = -1, ["<Down>"] = 1, ["<Up>"] = -1 }) do
+    vim.keymap.set("n", key, function()
+      move(s, step * vim.v.count1)
+    end, { buffer = s.cue_buf, nowait = true, desc = step > 0 and "Cue sau" or "Cue trước" })
+  end
+  for _, key in ipairs({ "i", "a", "o", "I", "A" }) do
+    vim.keymap.set("n", key, function()
+      write_note(s)
+    end, { buffer = s.cue_buf, nowait = true, desc = "Viết tiếp note của cue này" })
+  end
   vim.keymap.set("n", "<CR>", function()
     jump(s)
   end, { buffer = s.cue_buf, desc = "Nhảy tới note" })
@@ -161,6 +292,16 @@ function M.open()
 
   s.group = vim.api.nvim_create_augroup("cornell_layout_" .. tab, { clear = true })
   states[tab] = s
+  -- Neovim nhớ winbar theo từng file, nên phải gỡ khi mở lại file lúc layout đã đóng
+  vim.api.nvim_create_autocmd("BufWinEnter", {
+    group = vim.api.nvim_create_augroup("cornell_winbar", { clear = true }),
+    callback = function()
+      local win, current = vim.api.nvim_get_current_win(), state()
+      if vim.wo[win].winbar == title and not (current and current.main == win) then
+        set(win, { winbar = "" })
+      end
+    end,
+  })
 
   local function on(events, options, fn)
     options.group = s.group
@@ -172,8 +313,16 @@ function M.open()
   end)
   on({ "CursorMoved", "CursorMovedI" }, { buffer = buf }, function()
     if vim.api.nvim_get_current_win() == s.main then
-      highlight(s, parser.buf(s.buf))
+      render(s)
     end
+  end)
+  -- Cuộn hoặc đổi kích thước cửa sổ
+  on({ "WinScrolled", "WinResized" }, {}, function()
+    vim.schedule(function()
+      if states[tab] == s then
+        render(s)
+      end
+    end)
   end)
   -- :q ở cửa sổ Notes phải thoát luôn, không để sót cửa sổ phụ
   on("QuitPre", {}, function()
@@ -204,6 +353,7 @@ function M.open()
     end)
   end)
 
+  vim.cmd.redraw()
   render(s)
 end
 

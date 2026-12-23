@@ -25,6 +25,11 @@ end
 local function feed(keys)
   vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, false, true), "mx", false)
 end
+local function cursor_moved()
+  vim.v.errmsg = ""
+  vim.cmd("silent! doautocmd CursorMoved")
+  return vim.v.errmsg
+end
 local function wait() vim.wait(30, function() return false end) end
 
 -- slug
@@ -43,6 +48,8 @@ vim.cmd("stopinsert")
 eq("trùng tên", vim.api.nvim_buf_get_name(0):match("%-2%.md$"), "-2.md")
 vim.cmd("bwipeout!")
 vim.cmd.edit(first)
+
+eq("tắt gợi ý từ", vim.b.completion, false)
 
 -- cue: heading trong khối code không phải cue
 vim.api.nvim_buf_set_lines(0, at("## Notes"), at("## Summary") - 1, false, {
@@ -70,24 +77,59 @@ vim.cmd("Cornell toggle")
 eq("3 cửa sổ", #vim.api.nvim_tabpage_list_wins(0), 3)
 eq("giữ focus", vim.api.nvim_get_current_win(), main)
 vim.cmd("wincmd h")
-eq("cột cue", lines(), { "▸ Một sửa", "▸ Hai" })
-vim.api.nvim_win_set_cursor(0, { 2, 0 })
+--- Mỗi cue phải cùng hàng màn hình với heading của nó
+local function misaligned()
+  local bad, info = {}, vim.fn.getwininfo(vim.fn.win_getid(1))[1]
+  local text = vim.api.nvim_buf_get_lines(info.bufnr, 0, -1, false)
+  for _, c in ipairs(parser.buf(vim.api.nvim_win_get_buf(main)).cues) do
+    local row = vim.fn.screenpos(main, c.line, 1).row
+    if row > 0 and not vim.startswith(text[row - info.winrow - info.winbar + 1] or "", "▸ " .. c.text:sub(1, 5)) then
+      table.insert(bad, c.text)
+    end
+  end
+  return bad
+end
+eq("cue thẳng hàng", misaligned(), {})
+eq("đủ cue", #vim.tbl_filter(function(l) return l ~= "" end, lines()), 2)
+feed("jj")
 feed("<CR>")
 eq("nhảy tới note", vim.api.nvim_get_current_line(), "### Hai")
+vim.api.nvim_buf_set_lines(0, at("- a"), at("- a"), false, { ("chữ dài "):rep(80) })
+vim.cmd("redraw")
+cursor_moved()
+eq("thẳng hàng khi dòng dài", misaligned(), {})
+vim.api.nvim_buf_set_lines(0, at("- a"), at("- a") + 1, false, {})
+eq("wrap", require("cornell.layout").wrap("một hai ba bốn năm", 7, 2), { "một hai", "ba bốn…" })
 vim.cmd("Cornell summary")
 vim.cmd("stopinsert")
 eq("vào ô Summary", vim.api.nvim_get_current_win() ~= main, true)
+vim.api.nvim_set_current_win(main)
+-- CursorMoved có thể chạy trước TextChanged, lúc cột Cues chưa có dòng mới
+local summary = at("## Summary")
+vim.api.nvim_buf_set_lines(0, summary - 1, summary - 1, false, { "### Ba", "- c", "" })
+vim.api.nvim_win_set_cursor(0, { at("- c"), 0 })
+eq("thêm cue khi mở layout", cursor_moved(), "")
+vim.api.nvim_buf_set_lines(0, at("### Ba") - 1, at("- c") + 1, false, {})
+eq("xóa cue khi mở layout", cursor_moved(), "")
 vim.cmd("Cornell toggle")
 eq("đóng layout", vim.api.nvim_tabpage_list_wins(0), { main })
 vim.cmd("Cornell toggle")
 vim.cmd("wincmd h")
 vim.cmd("close")
 wait()
+vim.cmd("Cornell toggle")
+vim.cmd("wincmd h")
+feed("o")
+vim.cmd("stopinsert")
+eq("o trong cột Cues sang Notes", { vim.api.nvim_get_current_win(), vim.bo.modifiable }, { main, true })
+vim.cmd("undo")
+vim.cmd("Cornell toggle")
 eq("đóng 1 ô thì đóng cả layout", vim.api.nvim_tabpage_list_wins(0), { main })
 vim.cmd("write")
 vim.cmd("Cornell toggle")
 vim.cmd.edit(dir .. "/khac.txt")
 wait()
+eq("winbar file khác", vim.wo[main].winbar, "")
 eq("mở file khác", vim.api.nvim_tabpage_list_wins(0), { main })
 vim.cmd.edit(first)
 
@@ -96,7 +138,9 @@ vim.api.nvim_buf_set_lines(0, -1, -1, false, { "tóm tắt" })
 vim.cmd("write")
 local fdm = vim.wo.foldmethod
 vim.cmd("Cornell toggle")
+eq("winbar Notes", vim.wo[main].winbar, " Notes")
 vim.cmd("Cornell review")
+eq("trả lại winbar", vim.wo[main].winbar, "")
 eq("ôn tập đóng layout", #vim.api.nvim_tabpage_list_wins(0), 1)
 eq("che note", vim.fn.foldclosed(at("- a")) > 0, true)
 eq("che code", vim.fn.foldclosed(at("select 1;")) > 0, true)

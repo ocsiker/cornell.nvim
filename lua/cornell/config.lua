@@ -9,6 +9,8 @@ M.defaults = {
   intervals = { 1, 3, 7, 14, 30 },
   -- Tự mở layout Cornell khi tạo ghi chú mới
   auto_layout = false,
+  -- Menu gợi ý từ (blink.cmp) trong ghi chú. Mặc định tắt vì nó chiếm phím Enter
+  completion = false,
   layout = { cue_width = 32, summary_height = 8 },
   -- Đặt keys = false để tắt hết, hoặc đặt từng phím = false
   keys = {
