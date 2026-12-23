@@ -7,6 +7,7 @@ local actions = {
   summary = { "Tới Summary", function() require("cornell.note").summary() end },
   toggle = { "Bật/tắt layout", function() require("cornell.layout").toggle() end },
   info = { "Hiện/ẩn thông tin đầu file", function() require("cornell.layout").toggle_info() end },
+  width = { "Đổi độ rộng cột Cues", function(arg) require("cornell.layout").set_width(arg) end },
   find = { "Tìm ghi chú", function() require("cornell.picker").find() end },
   grep = { "Tìm nội dung", function() require("cornell.picker").grep() end },
   cues = { "Tìm cue", function() require("cornell.picker").cues() end },

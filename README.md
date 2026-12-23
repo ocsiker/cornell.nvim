@@ -46,6 +46,7 @@ thay dòng tên repo bằng `dir = "~/đường/dẫn/cornell.nvim"`.
 | `<leader>ks` | `:Cornell summary` | Tới Summary |
 | `<leader>kk` | `:Cornell toggle` | Bật/tắt layout Cornell |
 | `<leader>ki` | `:Cornell info` | Hiện/ẩn title, date, tags... (khi đang bật layout) |
+| | `:Cornell width 40` | Đổi độ rộng cột Cues (số cột, hoặc tỉ lệ như `0.25`) tới khi thoát Neovim |
 | `<leader>kf` | `:Cornell find` | Tìm ghi chú |
 | `<leader>kg` | `:Cornell grep` | Tìm nội dung |
 | `<leader>k/` | `:Cornell cues` | Tìm cue trong mọi ghi chú (gõ không dấu cũng được) |
@@ -99,6 +100,7 @@ opts = {
   intervals = { 1, 3, 7, 14, 30 },
   auto_layout = false, -- true: tự mở layout khi tạo ghi chú
   completion = false,  -- true: bật menu gợi ý từ (blink.cmp) trong ghi chú
+  -- cue_width, summary_height: số cột/dòng, hoặc tỉ lệ màn hình nếu nhỏ hơn 1 (0.25 = 25%)
   layout = { cue_width = 32, summary_height = 8, hide_info = true },
   keys = { -- đặt keys = false, hoặc từng phím = false để tắt
     new = "<leader>kn",

@@ -302,6 +302,60 @@ local function write_note(s)
   vim.cmd("startinsert!")
 end
 
+--- Kích thước theo cấu hình: số nguyên là số cột/dòng, số nhỏ hơn 1 là tỉ lệ màn hình
+local function size(value, total)
+  return math.max(1, math.floor(value < 1 and value * total or value))
+end
+
+--- Giữ kích thước cột Cues và ô Summary khi cửa sổ khác mở hoặc đóng (cây thư mục, terminal...).
+--- Khi chính người dùng kéo cửa sổ thì nhớ kích thước mới.
+local function keep_size(s)
+  local parts = { vim.o.columns, vim.o.lines }
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(s.tab)) do
+    if vim.api.nvim_win_get_config(win).relative == "" then
+      table.insert(parts, win)
+    end
+  end
+  local signature, now = table.concat(parts, " "), vim.uv.now()
+  if signature ~= s.signature then
+    s.signature, s.changed_at = signature, now
+  end
+  -- Plugin khác có thể chỉnh kích thước thêm vài nhịp sau khi mở cửa sổ
+  local settling = now - s.changed_at < 300
+  if valid(s.cues) then
+    if settling then
+      if vim.api.nvim_win_get_width(s.cues) ~= s.width then
+        vim.api.nvim_win_set_width(s.cues, s.width)
+      end
+    else
+      s.width = vim.api.nvim_win_get_width(s.cues)
+    end
+  end
+  if valid(s.summary) then
+    if settling then
+      if vim.api.nvim_win_get_height(s.summary) ~= s.height then
+        vim.api.nvim_win_set_height(s.summary, s.height)
+      end
+    else
+      s.height = vim.api.nvim_win_get_height(s.summary)
+    end
+  end
+end
+
+--- Đổi độ rộng cột Cues ngay, áp dụng tới khi thoát Neovim
+function M.set_width(arg)
+  local width = tonumber(arg)
+  if not width or width <= 0 then
+    return util.warn("Dùng: :Cornell width 40 (số cột) hoặc :Cornell width 0.25 (tỉ lệ)")
+  end
+  config.options.layout.cue_width = width
+  local s = state()
+  if s and valid(s.cues) then
+    s.width = size(width, vim.o.columns)
+    vim.api.nvim_win_set_width(s.cues, s.width)
+  end
+end
+
 function M.open()
   if M.is_open() then
     return
@@ -319,9 +373,12 @@ function M.open()
   local tab = vim.api.nvim_get_current_tabpage()
   local s = { main = main, buf = buf, tab = tab, show_info = not config.options.layout.hide_info }
 
+  s.width = size(opts.cue_width, vim.o.columns)
+  s.height = size(opts.summary_height, vim.o.lines)
+
   local doc = parser.buf(buf)
   if doc.summary then
-    s.summary = vim.api.nvim_open_win(buf, false, { split = "below", win = main, height = opts.summary_height })
+    s.summary = vim.api.nvim_open_win(buf, false, { split = "below", win = main, height = s.height })
     set(s.summary, {
       winbar = " " .. config.options.sections.summary,
       winfixheight = true,
@@ -339,7 +396,7 @@ function M.open()
   s.cue_buf = vim.api.nvim_create_buf(false, true)
   vim.bo[s.cue_buf].bufhidden = "wipe"
   vim.bo[s.cue_buf].filetype = "cornell-cues"
-  s.cues = vim.api.nvim_open_win(s.cue_buf, false, { split = "left", win = main, width = opts.cue_width })
+  s.cues = vim.api.nvim_open_win(s.cue_buf, false, { split = "left", win = main, width = s.width })
   set(s.cues, {
     winbar = " Cues",
     winfixwidth = true,
@@ -387,6 +444,7 @@ function M.open()
     set(main, { conceallevel = 2 })
   end
   states[tab] = s
+  keep_size(s)
   -- Neovim nhớ winbar theo từng file, nên phải gỡ khi mở lại file lúc layout đã đóng
   vim.api.nvim_create_autocmd("BufWinEnter", {
     group = vim.api.nvim_create_augroup("cornell_winbar", { clear = true }),
@@ -411,10 +469,21 @@ function M.open()
       render(s)
     end
   end)
+  -- Có cửa sổ mở/đóng: lần đổi kích thước kế tiếp không phải do người dùng kéo
+  on({ "WinNew", "WinClosed" }, {}, function(ev)
+    local win = ev.event == "WinClosed" and tonumber(ev.match) or vim.api.nvim_get_current_win()
+    -- Bỏ qua cửa sổ nổi (which-key, thông báo...)
+    if valid(win) and vim.api.nvim_win_get_config(win).relative == "" then
+      s.signature = nil
+    end
+  end)
   -- Cuộn hoặc đổi kích thước cửa sổ
-  on({ "WinScrolled", "WinResized" }, {}, function()
+  on({ "WinScrolled", "WinResized" }, {}, function(ev)
     vim.schedule(function()
       if states[tab] == s then
+        if ev.event == "WinResized" then
+          keep_size(s)
+        end
         render(s)
       end
     end)

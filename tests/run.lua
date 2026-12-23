@@ -268,6 +268,33 @@ wait()
 wait()
 eq("nhảy sang ghi chú khác, giữ layout", { vim.api.nvim_get_current_line(), #vim.api.nvim_tabpage_list_wins(0) }, { "### Bộ nhớ đệm", 3 })
 
+-- độ rộng cột Cues
+local function cue_width()
+  vim.cmd("redraw")
+  vim.api.nvim_exec_autocmds("WinResized", {})
+  wait()
+  return vim.fn.winwidth(vim.fn.win_getid(vim.fn.winnr("$") - 2))
+end
+eq("độ rộng mặc định", cue_width(), 32)
+for _ = 1, 2 do
+  vim.cmd("topleft 30vnew")
+  wait()
+  vim.cmd("close")
+end
+eq("giữ độ rộng khi đóng cửa sổ bên trái", cue_width(), 32)
+vim.cmd("Cornell width 0.25")
+eq("tỉ lệ", cue_width(), math.floor(vim.o.columns / 4))
+vim.cmd("Cornell width 20")
+vim.cmd("Cornell width abc")
+eq("số cột", cue_width(), 20)
+vim.wait(350, function() return false end)
+vim.api.nvim_win_set_width(vim.fn.win_getid(vim.fn.winnr("$") - 2), 26)
+cue_width()
+vim.cmd("topleft 30vnew")
+wait()
+vim.cmd("close")
+eq("nhớ độ rộng tự kéo", cue_width(), 26)
+
 vim.fn.delete(dir, "rf")
 print(("%d kiểm tra, %d lỗi"):format(count, failed))
 os.exit(failed == 0 and 0 or 1)
