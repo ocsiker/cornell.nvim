@@ -11,10 +11,9 @@ M.defaults = {
   auto_layout = false,
   -- Menu gợi ý từ (blink.cmp) trong ghi chú. Mặc định tắt vì nó chiếm phím Enter
   completion = false,
-  -- cue_width, summary_height: số cột/dòng, hoặc tỉ lệ màn hình nếu nhỏ hơn 1 (0.25 = 25%)
+  -- cue_width: số cột, hoặc tỉ lệ màn hình nếu nhỏ hơn 1 (0.25 = 25%)
   -- hide_info: tự ẩn title, date, tags... khi mở layout
-  -- summary: luôn hiện ô Summary khi mở layout
-  layout = { cue_width = 32, summary_height = 8, hide_info = true, summary = false },
+  layout = { cue_width = 32, hide_info = true },
   -- Đặt keys = false để tắt hết, hoặc đặt từng phím = false
   keys = {
     new = "<leader>kn",

@@ -35,10 +35,6 @@ local function template(title)
     "## " .. sections.notes,
     "",
     "",
-    "",
-    "## " .. sections.summary,
-    "",
-    "",
   }
 end
 
@@ -111,7 +107,6 @@ end
 --- Dòng trống hoặc đoạn đã có cue: mở một mục mới và vào chế độ gõ.
 --- Ngoài phần Notes (frontmatter, Summary...): thêm mục mới vào cuối Notes.
 function M.cue(text)
-  local from_summary = vim.api.nvim_get_current_win() == require("cornell.layout").summary_win()
   local buf, doc = M.current()
   if not buf then
     return
@@ -120,7 +115,7 @@ function M.cue(text)
     return util.warn("Đang ôn tập, bấm q để kết thúc rồi mới tạo cue")
   end
   local win, row = vim.api.nvim_get_current_win(), vim.api.nvim_win_get_cursor(0)[1]
-  local outside = from_summary or row < doc.notes or row > doc.notes_last
+  local outside = row < doc.notes or row > doc.notes_last
   if outside then
     row = doc.notes_last
   end
@@ -184,11 +179,8 @@ function M.edit_cue(text)
   end)
 end
 
---- Tới Summary. Khi layout mở: hiện ô Summary, bấm lần nữa trong ô đó để đóng
+--- Tới phần Summary, chưa có thì thêm vào cuối file
 function M.summary()
-  if require("cornell.layout").leave_summary() then
-    return
-  end
   local buf, doc = M.current()
   if not buf then
     return
@@ -216,12 +208,7 @@ function M.summary()
     row = doc.summary + 2
   end
   vim.cmd("normal! m'")
-  require("cornell.layout").open_summary()
-  local win = require("cornell.layout").summary_win() or 0
-  if win ~= 0 then
-    vim.api.nvim_set_current_win(win)
-  end
-  vim.api.nvim_win_set_cursor(win, { row, 0 })
+  vim.api.nvim_win_set_cursor(0, { row, 0 })
   vim.cmd("startinsert!")
 end
 

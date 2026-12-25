@@ -83,7 +83,6 @@ function M.start()
   if #doc.cues == 0 then
     return util.warn("Ghi chú chưa có cue nào để ôn")
   end
-  -- Ô Summary sẽ làm lộ đáp án
   require("cornell.layout").close()
 
   local win = vim.api.nvim_get_current_win()

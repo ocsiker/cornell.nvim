@@ -7,7 +7,7 @@ local M = {}
 local ns = vim.api.nvim_create_namespace("cornell_layout")
 local hide_ns = vim.api.nvim_create_namespace("cornell_hide")
 local back_ns = vim.api.nvim_create_namespace("cornell_back")
----@type table<integer, {main:integer, cues:integer, summary:integer?, buf:integer, cue_buf:integer, group:integer}>
+---@type table<integer, {main:integer, cues:integer, buf:integer, cue_buf:integer, group:integer}>
 local states = {}
 
 local function valid(win)
@@ -30,22 +30,17 @@ function M.focus_note()
   end
 end
 
-function M.summary_win()
-  local s = state()
-  return s and valid(s.summary) and s.summary or nil
-end
-
---- Nếu đang đứng ở cột Cues hoặc ô Summary thì về cửa sổ Notes
+--- Nếu đang đứng ở cột Cues thì về cửa sổ Notes
 function M.focus_main()
   local s = state()
   local win = vim.api.nvim_get_current_win()
-  if s and valid(s.main) and (win == s.cues or win == s.summary) then
+  if s and valid(s.main) and win == s.cues then
     vim.api.nvim_set_current_win(s.main)
   end
 end
 
---- Ẩn bớt trong cửa sổ Notes (cần Neovim 0.11): thông tin đầu file và phần Summary
-local function hide_parts(s, doc)
+--- Ẩn thông tin đầu file trong cửa sổ Notes (cần Neovim 0.11)
+local function hide_info(s, doc)
   if not s.can_hide then
     return
   end
@@ -62,15 +57,11 @@ local function hide_parts(s, doc)
         break
       end
     end
-    table.insert(ranges, { 0, last - 1 })
-  end
-  if doc.summary then
-    table.insert(ranges, { doc.summary - 1, doc.summary_last - 1 })
-  end
-
-  -- Plugin khác có thể hạ conceallevel khi đổi chế độ, làm phần đã ẩn hiện lại
-  if #ranges > 0 and vim.wo[s.main].conceallevel < 2 then
-    vim.api.nvim_set_option_value("conceallevel", 2, { win = s.main, scope = "local" })
+    ranges[1] = { 0, last - 1 }
+    -- Plugin khác có thể hạ conceallevel khi đổi chế độ, làm phần đã ẩn hiện lại
+    if vim.wo[s.main].conceallevel < 2 then
+      vim.api.nvim_set_option_value("conceallevel", 2, { win = s.main, scope = "local" })
+    end
   end
 
   local current = vim.tbl_map(function(mark)
@@ -83,27 +74,11 @@ local function hide_parts(s, doc)
       vim.api.nvim_buf_set_extmark(s.buf, hide_ns, range[1], 0, { end_row = range[2], conceal_lines = "" })
     end
   end
-  -- Không để con trỏ đứng trong phần đang ẩn: đi tiếp theo hướng đang đi, hết chỗ thì quay lại
-  local cursor = vim.api.nvim_win_get_cursor(s.main)[1]
-  local function skip(row, step)
-    local moved = true
-    while moved do
-      moved = false
-      for _, range in ipairs(ranges) do
-        if row > range[1] and row <= range[2] + 1 then
-          row = step > 0 and range[2] + 2 or range[1]
-          moved = true
-        end
-      end
-    end
-    return row >= 1 and row <= count and row or nil
+  -- Không để con trỏ đứng trong phần đang ẩn
+  local first = ranges[1] and ranges[1][2] + 2
+  if first and vim.api.nvim_win_get_cursor(s.main)[1] < first then
+    vim.api.nvim_win_set_cursor(s.main, { first, 0 })
   end
-  local step = cursor >= (s.last_row or 1) and 1 or -1
-  local row = skip(cursor, step) or skip(cursor, -step) or cursor
-  if row ~= cursor then
-    vim.api.nvim_win_set_cursor(s.main, { row, 0 })
-  end
-  s.last_row = row
 end
 
 --- Cắt chữ theo bề rộng hiển thị, tối đa `max` dòng
@@ -155,7 +130,7 @@ local function render(s)
     return
   end
   local doc = parser.buf(s.buf)
-  hide_parts(s, doc)
+  hide_info(s, doc)
   local info = vim.fn.getwininfo(s.cues)[1]
   local top_row = info.winrow + info.winbar -- hàng màn hình của dòng đầu cột Cues
   local topline = vim.api.nvim_win_call(s.main, function()
@@ -237,35 +212,6 @@ vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace("cornell_watc
   end,
 })
 
---- Dòng ngay sau con trỏ là phần Summary đang ẩn
-local function before_summary(s)
-  local doc = parser.buf(s.buf)
-  return s.can_hide
-    and vim.api.nvim_get_current_win() == s.main
-    and doc.summary ~= nil
-    and vim.api.nvim_win_get_cursor(s.main)[1] + 1 == doc.summary
-end
-
---- Các phím nối dòng sẽ kéo heading Summary đang ẩn lên cuối Notes, nên chặn lại ở đó.
---- Không đụng tới phím người dùng đã tự gán.
-local function guard_join(s)
-  s.guards = {}
-  local function guard(mode, key, blocked)
-    if vim.fn.maparg(key, mode) == "" then
-      vim.keymap.set(mode, key, function()
-        return blocked() and "" or key
-      end, { buffer = s.buf, expr = true, desc = "Cornell: giữ nguyên phần Summary" })
-      table.insert(s.guards, { mode, key })
-    end
-  end
-  guard("n", "J", function()
-    return before_summary(s)
-  end)
-  guard("i", "<Del>", function()
-    return before_summary(s) and vim.fn.col(".") > #vim.api.nvim_get_current_line()
-  end)
-end
-
 function M.close(tab)
   tab = tab or vim.api.nvim_get_current_tabpage()
   local s = states[tab]
@@ -275,9 +221,6 @@ function M.close(tab)
   states[tab] = nil
   pcall(vim.api.nvim_del_augroup_by_id, s.group)
   if vim.api.nvim_buf_is_valid(s.buf) then
-    for _, map in ipairs(s.guards) do
-      pcall(vim.keymap.del, map[1], map[2], { buffer = s.buf })
-    end
     vim.api.nvim_buf_clear_namespace(s.buf, hide_ns, 0, -1)
     vim.api.nvim_buf_clear_namespace(s.buf, back_ns, 0, -1)
   end
@@ -287,11 +230,9 @@ function M.close(tab)
   if s.own_winbar and valid(s.main) then
     vim.api.nvim_set_option_value("winbar", "", { win = s.main, scope = "local" })
   end
-  for _, win in ipairs({ s.cues, s.summary }) do
-    if valid(win) then
-      -- pcall: không đóng được cửa sổ cuối cùng
-      pcall(vim.api.nvim_win_close, win, true)
-    end
+  if valid(s.cues) then
+    -- pcall: không đóng được cửa sổ cuối cùng
+    pcall(vim.api.nvim_win_close, s.cues, true)
   end
 end
 
@@ -356,7 +297,7 @@ local function size(value, total)
   return math.max(1, math.floor(value < 1 and value * total or value))
 end
 
---- Giữ kích thước cột Cues và ô Summary khi cửa sổ khác mở hoặc đóng (cây thư mục, terminal...).
+--- Giữ kích thước cột Cues khi cửa sổ khác mở hoặc đóng (cây thư mục, terminal...).
 --- Khi chính người dùng kéo cửa sổ thì nhớ kích thước mới.
 local function keep_size(s)
   local parts = { vim.o.columns, vim.o.lines }
@@ -380,15 +321,6 @@ local function keep_size(s)
       s.width = vim.api.nvim_win_get_width(s.cues)
     end
   end
-  if valid(s.summary) then
-    if settling then
-      if vim.api.nvim_win_get_height(s.summary) ~= s.height then
-        vim.api.nvim_win_set_height(s.summary, s.height)
-      end
-    else
-      s.height = vim.api.nvim_win_get_height(s.summary)
-    end
-  end
 end
 
 --- Đổi độ rộng cột Cues ngay, áp dụng tới khi thoát Neovim
@@ -405,9 +337,7 @@ function M.set_width(arg)
   end
 end
 
---- keep: trạng thái giữ lại khi mở lại layout để thêm ô Summary
-function M.open(keep)
-  keep = keep or {}
+function M.open()
   if M.is_open() then
     return
   end
@@ -423,29 +353,8 @@ function M.open(keep)
   local main = vim.api.nvim_get_current_win()
   local tab = vim.api.nvim_get_current_tabpage()
   local s = { main = main, buf = buf, tab = tab, show_info = not opts.hide_info }
-  if keep.show_info ~= nil then
-    s.show_info = keep.show_info
-  end
 
-  s.width = keep.width or size(opts.cue_width, vim.o.columns)
-  s.height = keep.height or size(opts.summary_height, vim.o.lines)
-
-  local doc = parser.buf(buf)
-  if doc.summary and (opts.summary or keep.summary) then
-    s.summary = vim.api.nvim_open_win(buf, false, { split = "below", win = main, height = s.height })
-    set(s.summary, {
-      winbar = " " .. config.options.sections.summary,
-      winfixheight = true,
-      number = false,
-      relativenumber = false,
-      scrolloff = 0,
-      foldenable = false,
-    })
-    vim.api.nvim_win_call(s.summary, function()
-      vim.api.nvim_win_set_cursor(0, { math.min(doc.summary + 1, doc.summary_last), 0 })
-      vim.cmd("normal! zt")
-    end)
-  end
+  s.width = size(opts.cue_width, vim.o.columns)
 
   s.cue_buf = vim.api.nvim_create_buf(false, true)
   vim.bo[s.cue_buf].bufhidden = "wipe"
@@ -489,7 +398,7 @@ function M.open(keep)
   end, { buffer = s.cue_buf, nowait = true, desc = "Đóng layout" })
 
   s.group = vim.api.nvim_create_augroup("cornell_layout_" .. tab, { clear = true })
-  -- Chỉ ẩn trong cửa sổ Notes; ô Summary vẫn hiện đủ
+  -- Chỉ ẩn trong cửa sổ Notes, không ảnh hưởng cửa sổ khác đang mở cùng file
   s.can_hide = vim.fn.has("nvim-0.11") == 1
     and vim.api.nvim__ns_set ~= nil
     and (pcall(vim.api.nvim__ns_set, hide_ns, { wins = { main } }))
@@ -497,7 +406,6 @@ function M.open(keep)
     s.own_conceal = vim.wo[main].conceallevel
     set(main, { conceallevel = 2 })
   end
-  guard_join(s)
   states[tab] = s
   keep_size(s)
   -- Neovim nhớ winbar theo từng file, nên phải gỡ khi mở lại file lúc layout đã đóng
@@ -551,10 +459,7 @@ function M.open(keep)
   end)
   on("WinClosed", {}, function(ev)
     local win = tonumber(ev.match)
-    if win == s.summary then
-      -- Chỉ đóng riêng ô Summary, layout vẫn mở
-      s.summary = nil
-    elseif win == s.main or win == s.cues then
+    if win == s.main or win == s.cues then
       vim.schedule(function()
         if states[tab] == s then
           M.close(tab)
@@ -607,28 +512,6 @@ function M.toggle_info()
   end
   vim.cmd.redraw()
   render(s)
-end
-
---- Mở ô Summary bên dưới khi layout đang mở. Mở lại cả layout để ô này nằm dưới cả hai cột.
-function M.open_summary()
-  local s = state()
-  if not s or valid(s.summary) or not valid(s.main) then
-    return
-  end
-  vim.api.nvim_set_current_win(s.main)
-  M.close()
-  M.open({ summary = true, width = s.width, height = s.height, show_info = s.show_info })
-end
-
---- Đang đứng trong ô Summary thì đóng ô đó và về Notes
-function M.leave_summary()
-  local win = M.summary_win()
-  if not win or vim.api.nvim_get_current_win() ~= win then
-    return false
-  end
-  M.focus_main()
-  vim.api.nvim_win_close(win, true)
-  return true
 end
 
 function M.toggle()

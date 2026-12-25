@@ -41,7 +41,7 @@ thay dòng tên repo bằng `dir = "~/đường/dẫn/cornell.nvim"`.
 | `<leader>kn` | `:Cornell new [tiêu đề]` | Tạo ghi chú |
 | `<leader>kc` | `:Cornell cue [nội dung]` | Tạo cue mới: đặt trên đoạn chưa có cue; ở dòng trống hoặc đoạn đã có cue thì mở mục mới; ngoài phần Notes thì thêm vào cuối Notes |
 | `<leader>ke` | `:Cornell edit [nội dung]` | Sửa cue của phần đang đứng |
-| `<leader>ks` | `:Cornell summary` | Tới Summary. Khi đang bật layout: mở ô Summary bên dưới, bấm lần nữa trong ô đó để đóng |
+| `<leader>ks` | `:Cornell summary` | Thêm phần Summary vào cuối file, hoặc nhảy tới nếu đã có |
 | `<leader>kk` | `:Cornell toggle` | Bật/tắt layout Cornell |
 | `<leader>ki` | `:Cornell info` | Hiện/ẩn title, date, tags... (khi đang bật layout) |
 | | `:Cornell width 40` | Đổi độ rộng cột Cues (số cột, hoặc tỉ lệ như `0.25`) tới khi thoát Neovim |
@@ -55,8 +55,9 @@ Cột Cues luôn xếp mỗi cue cùng hàng với heading của nó bên Notes 
 `j`/`k` đi từng cue, `<CR>` nhảy tới note, `i`/`a`/`o` viết tiếp note của cue đó, `q` đóng layout.
 
 Khi layout mở, thông tin đầu file (title, date, tags...) tự ẩn; bấm `<leader>ki` để hiện hoặc ẩn lại.
-Phần Summary cũng tự ẩn; bấm `<leader>ks` khi cần viết hoặc xem. Muốn luôn hiện ô Summary bên dưới thì đặt
-`layout = { summary = true }`. Việc ẩn cần Neovim 0.11 trở lên.
+Việc ẩn cần Neovim 0.11 trở lên.
+
+Ghi chú mới không có sẵn phần Summary. Khi học xong, tự gõ `## Summary` ở cuối file hoặc bấm `<leader>ks`.
 
 Khi ôn tập: `<Tab>` mở/che đáp án, `]]` và `[[` chuyển cue, `q` kết thúc và chấm kết quả.
 File bị khóa sửa cho tới khi kết thúc.
@@ -87,6 +88,8 @@ next_review: 2026-12-24
 SGA là vùng nhớ dùng chung của instance.
 ```
 
+Phần `## Summary` không bắt buộc.
+
 Mỗi heading `###` trong phần Notes là một cue. Phần bên dưới, tới cue kế tiếp, là note của nó.
 
 ## Lịch ôn
@@ -104,9 +107,8 @@ opts = {
   intervals = { 1, 3, 7, 14, 30 },
   auto_layout = false, -- true: tự mở layout khi tạo ghi chú
   completion = false,  -- true: bật menu gợi ý từ (blink.cmp) trong ghi chú
-  -- cue_width, summary_height: số cột/dòng, hoặc tỉ lệ màn hình nếu nhỏ hơn 1 (0.25 = 25%)
-  -- summary = true: luôn hiện ô Summary khi mở layout
-  layout = { cue_width = 32, summary_height = 8, hide_info = true, summary = false },
+  -- cue_width: số cột, hoặc tỉ lệ màn hình nếu nhỏ hơn 1 (0.25 = 25%)
+  layout = { cue_width = 32, hide_info = true },
   keys = { -- đặt keys = false, hoặc từng phím = false để tắt
     new = "<leader>kn",
     cue = "<leader>kc",
