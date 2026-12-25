@@ -80,7 +80,7 @@ end
 function M.target(lines, doc, row)
   local top = doc.fence[row] or row
   while top - 1 > doc.notes and not lines[top - 1]:match("^%s*$") do
-    if not doc.fence[top - 1] and lines[top - 1]:match("^#+%s") then
+    if not doc.fence[top - 1] and lines[top - 1]:match("^ ? ? ?#+%s") then
       break
     end
     top = doc.fence[top - 1] or (top - 1)

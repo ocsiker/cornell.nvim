@@ -148,6 +148,14 @@ eq("ẩn Summary khi chưa mở ô", height(main), 0)
 vim.wo[main].conceallevel = 0
 cursor_moved()
 eq("vẫn ẩn khi plugin khác hạ conceallevel", height(main), 0)
+-- heading bị thụt vào vài dấu cách vẫn là heading
+local plain_row = at("## Summary")
+vim.api.nvim_buf_set_lines(0, plain_row - 1, plain_row, false, { "  ## Summary" })
+cursor_moved()
+eq("ẩn Summary bị thụt vào", vim.api.nvim_win_text_height(main, { start_row = plain_row - 1 }).all, 0)
+vim.api.nvim_buf_set_lines(0, plain_row - 1, plain_row, false, { "## Summary" })
+local indented = parser.parse({ "## Notes", " ### a", "x", "    ### code", "   ## Summary" })
+eq("cue bị thụt vào", { #indented.cues, indented.cues[1].text, indented.summary }, { 1, "a", 5 })
 -- còn phần khác sau Summary: chỉ ẩn Summary, con trỏ đi qua được cả hai chiều
 local total = vim.api.nvim_buf_line_count(0)
 vim.api.nvim_buf_set_lines(0, -1, -1, false, { "## Khác", "x" })

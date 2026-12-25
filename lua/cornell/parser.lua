@@ -64,8 +64,9 @@ function M.parse(lines)
       fence_char, fence_len, fence_start = marks:sub(1, 1), #marks, i
       doc.fence[i] = i
     else
-      local hashes, text = line:match("^(#+)%s+(.-)%s*$")
-      if not hashes and line:match("^###%s*$") then
+      -- Markdown cho phép heading thụt vào tối đa 3 dấu cách
+      local hashes, text = line:match("^ ? ? ?(#+)%s+(.-)%s*$")
+      if not hashes and line:match("^ ? ? ?###%s*$") then
         hashes, text = "###", ""
       end
       if hashes and #hashes <= 2 then
