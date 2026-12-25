@@ -184,7 +184,11 @@ function M.edit_cue(text)
   end)
 end
 
+--- Tới Summary. Khi layout mở: hiện ô Summary, bấm lần nữa trong ô đó để đóng
 function M.summary()
+  if require("cornell.layout").leave_summary() then
+    return
+  end
   local buf, doc = M.current()
   if not buf then
     return
@@ -212,6 +216,7 @@ function M.summary()
     row = doc.summary + 2
   end
   vim.cmd("normal! m'")
+  require("cornell.layout").open_summary()
   local win = require("cornell.layout").summary_win() or 0
   if win ~= 0 then
     vim.api.nvim_set_current_win(win)

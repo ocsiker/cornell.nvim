@@ -90,7 +90,7 @@ end
 -- từ ô Summary và từ cửa sổ khác, khi mở layout
 local note_win = vim.api.nvim_get_current_win()
 vim.cmd("Cornell toggle")
-for _, go in ipairs({ "wincmd j", "wincmd h", "botright new" }) do
+for _, go in ipairs({ "Cornell summary", "wincmd h", "botright new" }) do
   vim.api.nvim_win_set_cursor(note_win, { at("## Summary") - 1, 0 })
   vim.cmd(go)
   vim.cmd("Cornell cue Cuối")
@@ -105,7 +105,7 @@ vim.cmd("only")
 -- layout
 local main = vim.api.nvim_get_current_win()
 vim.cmd("Cornell toggle")
-eq("3 cửa sổ", #vim.api.nvim_tabpage_list_wins(0), 3)
+eq("chỉ có Cues và Notes", #vim.api.nvim_tabpage_list_wins(0), 2)
 eq("giữ focus", vim.api.nvim_get_current_win(), main)
 vim.cmd("wincmd h")
 --- Mỗi cue phải cùng hàng màn hình với heading của nó
@@ -140,11 +140,40 @@ wait()
 eq("thẳng hàng khi plugin khác ẩn dòng", misaligned(), {})
 vim.api.nvim_buf_clear_namespace(0, other, 0, -1)
 eq("wrap", require("cornell.layout").wrap("một hai ba bốn năm", 7, 2), { "một hai", "ba bốn…" })
-vim.cmd("Cornell summary")
-vim.cmd("stopinsert")
 local function height(win)
   return vim.api.nvim_win_text_height(win, { start_row = at("## Summary") - 1, end_row = vim.api.nvim_buf_line_count(0) - 1 }).all
 end
+vim.api.nvim_set_current_win(main)
+eq("ẩn Summary khi chưa mở ô", height(main), 0)
+vim.wo[main].conceallevel = 0
+cursor_moved()
+eq("vẫn ẩn khi plugin khác hạ conceallevel", height(main), 0)
+-- còn phần khác sau Summary: chỉ ẩn Summary, con trỏ đi qua được cả hai chiều
+local total = vim.api.nvim_buf_line_count(0)
+vim.api.nvim_buf_set_lines(0, -1, -1, false, { "## Khác", "x" })
+vim.api.nvim_win_set_cursor(main, { at("## Summary") - 1, 0 })
+cursor_moved()
+vim.api.nvim_win_set_cursor(main, { at("## Summary"), 0 })
+cursor_moved()
+eq("đi xuống qua Summary", vim.api.nvim_get_current_line(), "## Khác")
+vim.api.nvim_win_set_cursor(main, { at("## Khác") - 1, 0 })
+cursor_moved()
+eq("đi lên qua Summary", vim.api.nvim_win_get_cursor(main)[1], at("## Summary") - 1)
+vim.api.nvim_buf_set_lines(0, total, -1, false, {})
+vim.cmd("Cornell summary")
+vim.cmd("stopinsert")
+eq("ô Summary nằm dưới cả hai cột", { #vim.api.nvim_tabpage_list_wins(0), vim.api.nvim_win_get_width(0) }, { 3, vim.o.columns })
+vim.cmd("Cornell summary")
+wait()
+eq("bấm lần nữa thì đóng ô Summary", { #vim.api.nvim_tabpage_list_wins(0), vim.api.nvim_get_current_win(), height(main) }, { 2, main, 0 })
+vim.cmd("Cornell summary")
+vim.cmd("stopinsert")
+vim.cmd("quit")
+wait()
+eq(":q trong ô Summary không đóng layout", { #vim.api.nvim_tabpage_list_wins(0), require("cornell.layout").is_open() }, { 2, true })
+vim.api.nvim_set_current_win(main)
+vim.cmd("Cornell summary")
+vim.cmd("stopinsert")
 eq("ẩn Summary bên Notes", height(main), 0)
 eq("ô Summary vẫn hiện", height(0) > 0, true)
 vim.api.nvim_win_set_cursor(main, { vim.api.nvim_buf_line_count(0), 0 })
@@ -266,7 +295,7 @@ end
 vim.cmd("Cornell cues")
 wait()
 wait()
-eq("nhảy sang ghi chú khác, giữ layout", { vim.api.nvim_get_current_line(), #vim.api.nvim_tabpage_list_wins(0) }, { "### Bộ nhớ đệm", 3 })
+eq("nhảy sang ghi chú khác, giữ layout", { vim.api.nvim_get_current_line(), #vim.api.nvim_tabpage_list_wins(0) }, { "### Bộ nhớ đệm", 2 })
 
 -- ô nhập dùng được với vietnamese.nvim
 vim.cmd("silent! only | %bwipeout!")
@@ -293,7 +322,7 @@ local function cue_width()
   vim.cmd("redraw")
   vim.api.nvim_exec_autocmds("WinResized", {})
   wait()
-  return vim.fn.winwidth(vim.fn.win_getid(vim.fn.winnr("$") - 2))
+  return vim.fn.winwidth(vim.fn.win_getid(vim.fn.winnr("$") - 1))
 end
 eq("độ rộng mặc định", cue_width(), 32)
 for _ = 1, 2 do
@@ -308,12 +337,18 @@ vim.cmd("Cornell width 20")
 vim.cmd("Cornell width abc")
 eq("số cột", cue_width(), 20)
 vim.wait(350, function() return false end)
-vim.api.nvim_win_set_width(vim.fn.win_getid(vim.fn.winnr("$") - 2), 26)
+vim.api.nvim_win_set_width(vim.fn.win_getid(vim.fn.winnr("$") - 1), 26)
 cue_width()
 vim.cmd("topleft 30vnew")
 wait()
 vim.cmd("close")
 eq("nhớ độ rộng tự kéo", cue_width(), 26)
+
+-- layout.summary = true: luôn có ô Summary
+vim.cmd("Cornell toggle")
+require("cornell.config").options.layout.summary = true
+vim.cmd("Cornell toggle")
+eq("tùy chọn luôn hiện Summary", #vim.api.nvim_tabpage_list_wins(0), 3)
 
 vim.fn.delete(dir, "rf")
 print(("%d kiểm tra, %d lỗi"):format(count, failed))

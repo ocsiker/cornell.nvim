@@ -13,7 +13,8 @@ M.defaults = {
   completion = false,
   -- cue_width, summary_height: số cột/dòng, hoặc tỉ lệ màn hình nếu nhỏ hơn 1 (0.25 = 25%)
   -- hide_info: tự ẩn title, date, tags... khi mở layout
-  layout = { cue_width = 32, summary_height = 8, hide_info = true },
+  -- summary: luôn hiện ô Summary khi mở layout
+  layout = { cue_width = 32, summary_height = 8, hide_info = true, summary = false },
   -- Đặt keys = false để tắt hết, hoặc đặt từng phím = false
   keys = {
     new = "<leader>kn",
