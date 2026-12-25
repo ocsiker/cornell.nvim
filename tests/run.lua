@@ -156,6 +156,23 @@ eq("ẩn Summary bị thụt vào", vim.api.nvim_win_text_height(main, { start_r
 vim.api.nvim_buf_set_lines(0, plain_row - 1, plain_row, false, { "## Summary" })
 local indented = parser.parse({ "## Notes", " ### a", "x", "    ### code", "   ## Summary" })
 eq("cue bị thụt vào", { #indented.cues, indented.cues[1].text, indented.summary }, { 1, "a", 5 })
+-- khối code gõ dở không làm Summary hiện ra
+local typing = parser.parse({ "## Notes", "### a", "```java", "x", "## Summary", "s" })
+eq("khối code chưa đóng", { typing.notes_last, typing.summary, typing.summary_last }, { 4, 5, 6 })
+local closed = parser.parse({ "## Notes", "```", "## Summary", "```", "## Summary", "s" })
+eq("## Summary trong khối code đã đóng", closed.summary, 5)
+local twice = parser.parse({ "## Notes", "x", "  ## Summary", "a", "## Summary", "b" })
+eq("Summary bị lặp", { twice.summary, twice.summary_last }, { 3, 6 })
+-- nối dòng ở cuối Notes không kéo Summary lên
+local whole = lines()
+vim.api.nvim_win_set_cursor(main, { at("## Summary") - 1, 0 })
+feed("J")
+feed("A<Del><Del><Esc>")
+eq("J và Delete giữ nguyên Summary", lines(), whole)
+vim.api.nvim_win_set_cursor(main, { at("### Hai"), 0 })
+feed("J")
+eq("J ở chỗ khác vẫn nối dòng", #lines(), #whole - 1)
+vim.cmd("undo")
 -- còn phần khác sau Summary: chỉ ẩn Summary, con trỏ đi qua được cả hai chiều
 local total = vim.api.nvim_buf_line_count(0)
 vim.api.nvim_buf_set_lines(0, -1, -1, false, { "## Khác", "x" })

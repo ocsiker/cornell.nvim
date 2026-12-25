@@ -237,6 +237,35 @@ vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace("cornell_watc
   end,
 })
 
+--- Dòng ngay sau con trỏ là phần Summary đang ẩn
+local function before_summary(s)
+  local doc = parser.buf(s.buf)
+  return s.can_hide
+    and vim.api.nvim_get_current_win() == s.main
+    and doc.summary ~= nil
+    and vim.api.nvim_win_get_cursor(s.main)[1] + 1 == doc.summary
+end
+
+--- Các phím nối dòng sẽ kéo heading Summary đang ẩn lên cuối Notes, nên chặn lại ở đó.
+--- Không đụng tới phím người dùng đã tự gán.
+local function guard_join(s)
+  s.guards = {}
+  local function guard(mode, key, blocked)
+    if vim.fn.maparg(key, mode) == "" then
+      vim.keymap.set(mode, key, function()
+        return blocked() and "" or key
+      end, { buffer = s.buf, expr = true, desc = "Cornell: giữ nguyên phần Summary" })
+      table.insert(s.guards, { mode, key })
+    end
+  end
+  guard("n", "J", function()
+    return before_summary(s)
+  end)
+  guard("i", "<Del>", function()
+    return before_summary(s) and vim.fn.col(".") > #vim.api.nvim_get_current_line()
+  end)
+end
+
 function M.close(tab)
   tab = tab or vim.api.nvim_get_current_tabpage()
   local s = states[tab]
@@ -246,6 +275,9 @@ function M.close(tab)
   states[tab] = nil
   pcall(vim.api.nvim_del_augroup_by_id, s.group)
   if vim.api.nvim_buf_is_valid(s.buf) then
+    for _, map in ipairs(s.guards) do
+      pcall(vim.keymap.del, map[1], map[2], { buffer = s.buf })
+    end
     vim.api.nvim_buf_clear_namespace(s.buf, hide_ns, 0, -1)
     vim.api.nvim_buf_clear_namespace(s.buf, back_ns, 0, -1)
   end
@@ -465,6 +497,7 @@ function M.open(keep)
     s.own_conceal = vim.wo[main].conceallevel
     set(main, { conceallevel = 2 })
   end
+  guard_join(s)
   states[tab] = s
   keep_size(s)
   -- Neovim nhớ winbar theo từng file, nên phải gỡ khi mở lại file lúc layout đã đóng

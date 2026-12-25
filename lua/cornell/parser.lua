@@ -17,8 +17,9 @@ local M = {}
 ---@field fence table<integer, integer> dòng trong khối code -> dòng mở khối
 
 ---@param lines string[]
+---@param stop? integer khối code chưa đóng phải kết thúc trước dòng này
 ---@return cornell.Doc
-function M.parse(lines)
+function M.parse(lines, stop)
   local names = config.options.sections
   local doc = { cues = {}, fence = {} }
   local start = 1
@@ -50,6 +51,9 @@ function M.parse(lines)
 
   for i = start, #lines do
     local line = lines[i]
+    if i == stop then
+      fence_char = nil
+    end
     local marks, rest = line:match("^%s*(```+)(.*)$")
     if not marks then
       marks, rest = line:match("^%s*(~~~+)(.*)$")
@@ -69,6 +73,10 @@ function M.parse(lines)
       if not hashes and line:match("^ ? ? ?###%s*$") then
         hashes, text = "###", ""
       end
+      if section == "summary" and hashes == "##" and text == names.summary then
+        -- Heading Summary bị lặp: vẫn thuộc cùng một phần
+        hashes = nil
+      end
       if hashes and #hashes <= 2 then
         close_section(i - 1)
         for _, key in ipairs({ "notes", "summary" }) do
@@ -81,6 +89,14 @@ function M.parse(lines)
         close(i - 1)
         cue = { line = i, text = text, last = i }
         table.insert(doc.cues, cue)
+      end
+    end
+  end
+  -- Đang gõ dở khối code (chưa có ``` đóng): không để nó nuốt mất phần Summary
+  if fence_char and not stop and not doc.summary then
+    for i = fence_start + 1, #lines do
+      if lines[i]:match("^ ? ? ?##%s+(.-)%s*$") == names.summary then
+        return M.parse(lines, i)
       end
     end
   end
